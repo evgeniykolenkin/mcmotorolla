@@ -1,9 +1,14 @@
 <script setup>
+import { ref } from 'vue'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import { useGames } from '../composables/useGames'
+import { useTypeToSearch } from '../composables/useTypeToSearch'
 
 const { search, sortBy } = useGames()
+
+const searchInput = ref(null)
+useTypeToSearch(searchInput, search)
 
 const sortOptions = [
   { label: 'Сначала новые', value: 'recent' },
@@ -28,6 +33,7 @@ const sortOptions = [
     <span class="toolbar__search">
       <i class="pi pi-search" />
       <InputText
+        ref="searchInput"
         v-model="search"
         placeholder="Поиск по названию, жанру, описанию…"
         class="toolbar__input"

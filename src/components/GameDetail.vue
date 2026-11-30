@@ -129,7 +129,7 @@ const steamUrl = computed(() =>
 
 .detail__cover {
   overflow: hidden;
-  aspect-ratio: 3 / 4;
+  aspect-ratio: 2 / 3;
   position: sticky;
   top: 92px;
 }
