@@ -4,7 +4,7 @@ import { RouterLink } from 'vue-router'
 import Tag from 'primevue/tag'
 import RatingBadge from './RatingBadge.vue'
 import StatusBadge from './StatusBadge.vue'
-import { formatCompletionDate, formatHours } from '../utils/format'
+import { formatAddedDateLabel, formatCompletionStatusDate, formatHours } from '../utils/format'
 
 const props = defineProps({
   game: { type: Object, required: true },
@@ -26,6 +26,11 @@ const initials = computed(() =>
     .join('')
     .toUpperCase()
 )
+
+const completionLabel = computed(() =>
+  formatCompletionStatusDate(props.game.status, props.game.completedAt)
+)
+const addedLabel = computed(() => formatAddedDateLabel(props.game.createdAt))
 </script>
 
 <template>
@@ -61,7 +66,14 @@ const initials = computed(() =>
           <span>{{ game.platform }}</span>
           <span v-if="game.releaseYear">· {{ game.releaseYear }}</span>
           <span v-if="game.hours">· {{ formatHours(game.hours) }}</span>
-          <span>· {{ formatCompletionDate(game.completedAt) }}</span>
+        </div>
+        <div v-if="completionLabel || addedLabel" class="game-card__dates muted">
+          <span v-if="completionLabel">
+            <i class="pi pi-calendar" /> {{ completionLabel }}
+          </span>
+          <span v-if="addedLabel" title="Дата добавления карточки на сайт">
+            <i class="pi pi-calendar-plus" /> {{ addedLabel }}
+          </span>
         </div>
       </div>
     </template>
@@ -97,8 +109,15 @@ const initials = computed(() =>
             <span>{{ game.platform }}</span>
             <span v-if="game.releaseYear">· {{ game.releaseYear }}</span>
             <span v-if="game.hours">· {{ formatHours(game.hours) }}</span>
-            <span>· {{ formatCompletionDate(game.completedAt) }}</span>
           </div>
+        </div>
+        <div v-if="completionLabel || addedLabel" class="game-row__dates muted">
+          <span v-if="completionLabel">
+            <i class="pi pi-calendar" /> {{ completionLabel }}
+          </span>
+          <span v-if="addedLabel" title="Дата добавления карточки на сайт">
+            <i class="pi pi-calendar-plus" /> {{ addedLabel }}
+          </span>
         </div>
       </div>
     </template>
@@ -186,6 +205,35 @@ const initials = computed(() =>
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+
+/* Подписи дат как в подробном просмотре: без них непонятно, что за дата */
+.game-card__dates,
+.game-row__dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+.game-card__dates {
+  flex-direction: column;
+}
+
+.game-card__dates span,
+.game-row__dates span {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.game-card__dates .pi,
+.game-row__dates .pi {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  font-size: 0.72rem;
+  opacity: 0.75;
 }
 
 /* Список: компактная строка с обложкой слева, без «прыжка» при наведении */
@@ -286,6 +334,10 @@ const initials = computed(() =>
   font-size: 0.72rem;
 }
 
+.game-row__dates {
+  font-size: 0.7rem;
+}
+
 @media (max-width: 640px) {
   .game-card--list {
     grid-template-columns: 72px minmax(0, 1fr);
@@ -336,6 +388,11 @@ const initials = computed(() =>
     font-size: 0.68rem;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  .game-row__dates {
+    gap: 2px 6px;
+    font-size: 0.68rem;
   }
 }
 </style>

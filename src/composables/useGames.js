@@ -5,7 +5,7 @@ import { STATUS_OPTIONS } from '../utils/format'
 const ALL_PLATFORMS = 'all'
 
 /**
- * Порядок статусов для сортировки «По прохождению»: пройдена → прохожу → брошена.
+ * Порядок статусов для сортировки «По статусу прохождения»: пройдена → прохожу → брошена.
  * Берём из STATUS_OPTIONS, чтобы порядок в селекте формы и в сортировке не разъезжался.
  */
 const STATUS_ORDER = Object.fromEntries(
@@ -19,7 +19,7 @@ const loaded = ref(false)
 const error = ref(null)
 
 const search = ref('')
-const sortBy = ref('recent')
+const sortBy = ref('added')
 // Фильтр платформ временно скрыт на главной (см. GamesToolbar), но логика жива
 const platform = ref(ALL_PLATFORMS)
 
@@ -29,7 +29,18 @@ function statusRank(game) {
 }
 
 /**
- * Сначала игры с датой, новые выше; записи без даты — в конце.
+ * Сначала недавно добавленные карточки; записи без createdAt — в конце.
+ * При одинаковой дате сохраняем порядок «По дате прохождения».
+ */
+function byCreated(a, b) {
+  const byDate = String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+  if (byDate) return byDate
+
+  return byRecent(a, b)
+}
+
+/**
+ * Сначала игры с датой прохождения, новые выше; записи без даты — в конце.
  * Одинаковые даты сортируем по времени последней правки.
  */
 function byRecent(a, b) {
@@ -40,10 +51,11 @@ function byRecent(a, b) {
 }
 
 const sorters = {
+  added: byCreated,
   recent: byRecent,
   rating: (a, b) => b.rating - a.rating || byRecent(a, b),
   title: (a, b) => a.title.localeCompare(b.title, 'ru'),
-  // Группы по статусу, внутри группы — как в «Сначала новые»
+  // Группы по статусу, внутри группы — как в «По дате прохождения»
   status: (a, b) => statusRank(a) - statusRank(b) || byRecent(a, b)
 }
 
@@ -97,7 +109,7 @@ const filteredGames = computed(() => {
     .sort(sorters[sortBy.value] ?? sorters.recent)
 })
 
-// В админке тот же порядок, что и на главной: unknown-даты всегда в конце.
+// В админке оставляем порядок по дате прохождения: unknown-даты всегда в конце.
 const allGames = computed(() => [...games.value].sort(byRecent))
 
 const stats = computed(() => {
@@ -122,7 +134,7 @@ const stats = computed(() => {
 function resetFilters() {
   search.value = ''
   platform.value = ALL_PLATFORMS
-  sortBy.value = 'recent'
+  sortBy.value = 'added'
 }
 
 function findGameBySlug(slug) {

@@ -78,7 +78,7 @@ export const RATING_LABELS = {
 }
 
 /**
- * Статусы прохождения: порядок — приоритет в сортировке «По прохождению»
+ * Статусы прохождения: порядок — приоритет в сортировке «По статусу прохождения»
  * и в селекте формы (сначала пройденные, потом текущие, потом брошенные).
  */
 export const STATUS_OPTIONS = [
@@ -92,6 +92,24 @@ export const STATUS_LABELS = Object.fromEntries(
 )
 
 /**
+ * Подпись даты прохождения с учётом статуса: «Пройдена: 15 марта 2024».
+ * Для «Прохожу сейчас» возвращает пустую строку — статус уже виден в бейдже.
+ */
+export function formatCompletionStatusDate(status, completedAt) {
+  const value = status || 'completed'
+  if (value === 'playing') return ''
+
+  const label = STATUS_LABELS[value] ?? STATUS_LABELS.completed
+  return `${label}: ${formatDate(completedAt) || 'дата неизвестна'}`
+}
+
+/** Подпись даты создания карточки: «Добавлена: 15 марта 2024»; без даты — пустая строка. */
+export function formatAddedDateLabel(createdAt) {
+  const date = formatDate(createdAt)
+  return date ? `Добавлена: ${date}` : ''
+}
+
+/**
  * Короткие подписи для бейджа на карточке: «Прохожу сейчас» в узкую плашку
  * не влезает. Полные подписи остаются в форме и в title бейджа.
  */
@@ -103,7 +121,7 @@ export const STATUS_SHORT_LABELS = {
 
 /**
  * Статус для бейджа: старые записи без статуса считаем пройденными —
- * ровно так же, как сортировка «По прохождению» в useGames.
+ * ровно так же, как сортировка «По статусу прохождения» в useGames.
  */
 export function statusTone(status) {
   const value = STATUS_SHORT_LABELS[status] ? status : 'completed'

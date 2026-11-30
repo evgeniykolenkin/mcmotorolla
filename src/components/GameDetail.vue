@@ -5,7 +5,13 @@ import Tag from 'primevue/tag'
 import RatingBadge from './RatingBadge.vue'
 import MarkdownText from './MarkdownText.vue'
 import { useAuth } from '../composables/useAuth'
-import { STATUS_LABELS, formatCompletionDate, formatHours, ratingTone } from '../utils/format'
+import {
+  STATUS_LABELS,
+  formatAddedDateLabel,
+  formatCompletionStatusDate,
+  formatHours,
+  ratingTone
+} from '../utils/format'
 
 const props = defineProps({
   game: { type: Object, required: true }
@@ -16,6 +22,11 @@ const { isOwner } = useAuth()
 
 const tone = computed(() => ratingTone(props.game.rating))
 const statusLabel = computed(() => STATUS_LABELS[props.game.status] ?? STATUS_LABELS.completed)
+// Для «Прохожу сейчас» дату не дублируем: статус уже виден в бейдже.
+const completionLabel = computed(() =>
+  formatCompletionStatusDate(props.game.status, props.game.completedAt)
+)
+const addedLabel = computed(() => formatAddedDateLabel(props.game.createdAt))
 const initials = computed(() =>
   props.game.title
     .replace(/[^\p{L}\p{N}\s]/gu, '')
@@ -97,11 +108,18 @@ const steamUrl = computed(() =>
       <div class="detail__meta">
         <Tag :value="game.platform" severity="secondary" />
         <Tag :value="statusLabel" severity="contrast" />
-        <span class="detail__meta-item muted">
-          <i class="pi pi-calendar" /> {{ formatCompletionDate(game.completedAt) }}
+        <span v-if="completionLabel" class="detail__meta-item muted">
+          <i class="pi pi-calendar" /> {{ completionLabel }}
         </span>
         <span class="detail__meta-item muted" v-if="game.hours">
           <i class="pi pi-clock" /> {{ formatHours(game.hours) }}
+        </span>
+        <span
+          v-if="addedLabel"
+          class="detail__meta-item muted"
+          title="Дата добавления карточки на сайт"
+        >
+          <i class="pi pi-calendar-plus" /> {{ addedLabel }}
         </span>
         <Tag v-if="!game.published" value="Черновик" severity="warn" />
       </div>

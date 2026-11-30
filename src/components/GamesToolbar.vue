@@ -11,11 +11,12 @@ const searchInput = ref(null)
 useTypeToSearch(searchInput, search)
 
 const sortOptions = [
-  { label: 'Сначала новые', value: 'recent' },
+  { label: 'По дате добавления', value: 'added' },
+  { label: 'По дате прохождения', value: 'recent' },
   { label: 'По оценке', value: 'rating' },
   { label: 'По названию', value: 'title' },
   // Не фильтр, а порядок: пройденные → прохожу → брошенные
-  { label: 'По прохождению', value: 'status' }
+  { label: 'По статусу прохождения', value: 'status' }
 ]
 
 // Фильтр платформ временно скрыт на главной: пока все игры на ПК, он только
@@ -154,7 +155,8 @@ const sortOptions = [
 /* Поиск слева, сортировка — справа: пустое место не копится в конце */
 .toolbar__select {
   flex: 0 0 auto;
-  min-width: 172px;
+  /* Хватает для самой длинной подписи «По статусу прохождения» */
+  min-width: 210px;
   margin-inline-start: auto;
 }
 
