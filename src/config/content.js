@@ -32,7 +32,7 @@ export const contentDefaults = {
     bgPosition: '50% 50%'
   },
   footer: {
-    text: `${site.nickname} · дневник пройденных игр`
+    text: `${site.nickname} · дневник игр и фильмов`
   },
   appearance: {
     // Цветовой пресет сайта: id из src/config/themes.js

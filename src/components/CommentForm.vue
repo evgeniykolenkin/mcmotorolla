@@ -91,7 +91,7 @@ defineExpose({ resetBody })
       v-model="body"
       :maxlength="COMMENT_BODY_MAX"
       rows="3"
-      placeholder="Поделитесь впечатлением об игре…"
+      placeholder="Поделитесь впечатлением…"
       aria-label="Текст комментария"
       class="comment-form__body"
       fluid

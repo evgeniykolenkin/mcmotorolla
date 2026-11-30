@@ -11,8 +11,9 @@ import { useAuth } from '../composables/useAuth'
 import { useComments } from '../composables/useComments'
 
 const props = defineProps({
-  gameId: { type: String, required: true },
-  gameTitle: { type: String, default: '' }
+  targetType: { type: String, default: 'game' },
+  targetId: { type: String, required: true },
+  targetTitle: { type: String, default: '' }
 })
 
 const confirm = useConfirm()
@@ -34,7 +35,10 @@ const {
   addComment,
   addReply,
   removeComment
-} = useComments(() => props.gameId)
+} = useComments(
+  () => props.targetType,
+  () => props.targetId
+)
 
 const topForm = ref(null)
 const topError = ref('')
@@ -51,7 +55,7 @@ function resetUi() {
 }
 
 watch(
-  () => props.gameId,
+  () => [props.targetType, props.targetId],
   () => {
     resetUi()
     reset()
@@ -271,7 +275,7 @@ function askDelete(comment, thread) {
       <i class="pi pi-comments comments__empty-icon" />
       <p class="comments__empty-title">Пока тихо</p>
       <p class="comments__empty-text muted">
-        <template v-if="gameTitle">Никто ещё не оставил комментарий к «{{ gameTitle }}». </template>
+        <template v-if="targetTitle">Никто ещё не оставил комментарий к «{{ targetTitle }}». </template>
         Будьте первым — регистрация не нужна.
       </p>
     </div>

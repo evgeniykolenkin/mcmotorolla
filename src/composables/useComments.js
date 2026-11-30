@@ -3,13 +3,20 @@ import { COMMENT_PAGE_SIZE } from '../config/comments'
 import { commentsRepository } from '../services/commentsRepository'
 import { useGuestIdentity } from './useGuestIdentity'
 
+function readValue(value) {
+  return typeof value === 'function' ? value() : unref(value)
+}
+
 /**
- * Состояние комментариев одной игры.
+ * Состояние комментариев одного объекта: игры или фильма.
+ *
+ * targetType — 'game' | 'movie', targetId — id записи. Оба значения могут быть
+ * getter-функциями: при переходе между страницами composable видит новый id.
  *
  * Пагинация — по верхнеуровневым комментариям: первые 20 и все ответы к ним,
  * дальше «Показать ещё». total считается отдельным запросом и включает ответы.
  */
-export function useComments(gameId) {
+export function useComments(targetType, targetId) {
   const { guestId } = useGuestIdentity()
 
   const threads = ref([])
@@ -27,9 +34,8 @@ export function useComments(gameId) {
   const serverTopLevel = ref(0)
   let requestId = 0
 
-  const currentGameId = computed(() =>
-    typeof gameId === 'function' ? gameId() : unref(gameId)
-  )
+  const currentType = computed(() => readValue(targetType) || 'game')
+  const currentId = computed(() => readValue(targetId))
   const hasMore = computed(() => serverTopLevel.value < topLevelTotal.value)
 
   function requireRepository() {
@@ -54,7 +60,7 @@ export function useComments(gameId) {
   }
 
   async function refresh() {
-    if (!currentGameId.value) return
+    if (!currentId.value) return
     const repo = commentsRepository
     if (!repo) {
       error.value = 'Комментарии доступны только с Supabase'
@@ -67,8 +73,11 @@ export function useComments(gameId) {
 
     try {
       const [page, count] = await Promise.all([
-        repo.listThreads(currentGameId.value, { limit: COMMENT_PAGE_SIZE, offset: 0 }),
-        repo.countByGame(currentGameId.value)
+        repo.listThreads(currentType.value, currentId.value, {
+          limit: COMMENT_PAGE_SIZE,
+          offset: 0
+        }),
+        repo.countByTarget(currentType.value, currentId.value)
       ])
 
       if (request !== requestId) return
@@ -87,7 +96,7 @@ export function useComments(gameId) {
   }
 
   async function loadMore() {
-    if (!currentGameId.value || loadingMore.value || !hasMore.value) return
+    if (!currentId.value || loadingMore.value || !hasMore.value) return
     const repo = commentsRepository
     if (!repo) {
       error.value = 'Комментарии доступны только с Supabase'
@@ -97,7 +106,7 @@ export function useComments(gameId) {
     error.value = ''
 
     try {
-      const page = await repo.listThreads(currentGameId.value, {
+      const page = await repo.listThreads(currentType.value, currentId.value, {
         limit: COMMENT_PAGE_SIZE,
         offset: serverTopLevel.value
       })
@@ -122,9 +131,10 @@ export function useComments(gameId) {
     }
   }
 
+
   async function addComment({ authorName, body }) {
-    if (!currentGameId.value || submitting.value) {
-      if (!currentGameId.value) throw new Error('Не указана игра для комментария')
+    if (!currentId.value || submitting.value) {
+      if (!currentId.value) throw new Error('Не указан объект для комментария')
       return null
     }
     const repo = requireRepository()
@@ -132,7 +142,8 @@ export function useComments(gameId) {
     submitting.value = true
     try {
       const created = await repo.create({
-        gameId: currentGameId.value,
+        targetType: currentType.value,
+        targetId: currentId.value,
         parentId: null,
         authorName,
         body,
@@ -157,7 +168,8 @@ export function useComments(gameId) {
     submitting.value = true
     try {
       const created = await repo.create({
-        gameId: currentGameId.value,
+        targetType: currentType.value,
+        targetId: currentId.value,
         parentId: thread.id,
         authorName,
         body,

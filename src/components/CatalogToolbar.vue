@@ -1,32 +1,20 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
-import { useGames } from '../composables/useGames'
+import { catalogSortOptions } from '../config/catalogs'
+import { useCatalog } from '../composables/useCatalog'
 import { useTypeToSearch } from '../composables/useTypeToSearch'
 
-const { search, sortBy } = useGames()
+const props = defineProps({
+  catalog: { type: Object, required: true }
+})
+
+const { search, sortBy } = useCatalog(props.catalog)
+const sortOptions = computed(() => catalogSortOptions(props.catalog))
 
 const searchInput = ref(null)
 useTypeToSearch(searchInput, search)
-
-const sortOptions = [
-  { label: 'По дате добавления', value: 'added' },
-  { label: 'По дате прохождения', value: 'recent' },
-  { label: 'По оценке', value: 'rating' },
-  { label: 'По названию', value: 'title' },
-  // Не фильтр, а порядок: пройденные → прохожу → брошенные
-  { label: 'По статусу прохождения', value: 'status' }
-]
-
-// Фильтр платформ временно скрыт на главной: пока все игры на ПК, он только
-// занимает место. Вернуть — раскомментировать блок в шаблоне и деструктуризацию
-// platform/platforms/ALL_PLATFORMS ниже.
-// const { platform, platforms, ALL_PLATFORMS } = useGames()
-// const platformOptions = computed(() => [
-//   { label: 'Все платформы', value: ALL_PLATFORMS },
-//   ...platforms.value.map((item) => ({ label: item, value: item }))
-// ])
 </script>
 
 <template>
@@ -36,9 +24,9 @@ const sortOptions = [
       <InputText
         ref="searchInput"
         v-model="search"
-        placeholder="Поиск по названию, жанру, описанию…"
+        :placeholder="catalog.labels.searchPlaceholder"
         class="toolbar__input"
-        aria-label="Поиск по играм"
+        :aria-label="catalog.labels.searchAria"
       />
       <button
         v-if="search"
@@ -52,16 +40,6 @@ const sortOptions = [
       </button>
     </span>
 
-    <!-- Фильтр платформ временно скрыт: вернуть вместе с platformOptions в скрипте
-    <Select
-      v-model="platform"
-      :options="platformOptions"
-      option-label="label"
-      option-value="value"
-      aria-label="Платформа"
-      class="toolbar__select"
-    />
-    -->
     <Select
       v-model="sortBy"
       :options="sortOptions"
@@ -79,8 +57,6 @@ const sortOptions = [
 
 <style scoped>
 .toolbar {
-  /* Панель остаётся под шапкой: поиск и сортировка доступны без прокрутки вверх.
-     10px = 1px нижней границы шапки + 9px зазора до панели. */
   position: sticky;
   top: calc(var(--app-header-height) + 10px);
   z-index: 40;
@@ -94,7 +70,6 @@ const sortOptions = [
 .toolbar__search {
   position: relative;
   flex: 1 1 260px;
-  /* Поиск больше не растягивается на всю панель: контролы остаются компактными */
   max-width: 460px;
   display: flex;
   align-items: center;
@@ -119,7 +94,6 @@ const sortOptions = [
   padding-right: 34px;
 }
 
-/* Крестик — настоящая кнопка: одинаково ровно центрируется в любом браузере */
 .toolbar__clear {
   position: absolute;
   right: 6px;
@@ -146,28 +120,23 @@ const sortOptions = [
   background: var(--app-accent-soft);
 }
 
-/* Крестик — иконка внутри кнопки: тот же размер, что у кнопок PrimeVue */
 .toolbar__clear i {
   font-size: var(--app-btn-icon);
   line-height: 1;
 }
 
-/* Поиск слева, сортировка — справа: пустое место не копится в конце */
 .toolbar__select {
   flex: 0 0 auto;
-  /* Хватает для самой длинной подписи «По статусу прохождения» */
   min-width: 210px;
   margin-inline-start: auto;
 }
 
-/* Дополнительные контролы страницы: переключатель вида игр и т.п. */
 .toolbar__actions {
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
 }
 
-/* Селект и инпут в одну линию: одна высота, текст по центру */
 .toolbar :deep(.p-select) {
   height: var(--control-h);
   display: inline-flex;

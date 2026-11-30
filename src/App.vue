@@ -8,6 +8,8 @@ import EditableText from './components/EditableText.vue'
 import { useSiteContent } from './composables/useSiteContent'
 import { useAuth } from './composables/useAuth'
 import { useGames } from './composables/useGames'
+import { useMovies } from './composables/useMovies'
+import { ensureMoviesAvailability, useMoviesAvailability } from './composables/useMoviesAvailability'
 import { site, socials } from './config/site'
 
 // Текст подвала правится на сайте; ensureLoaded идемпотентен и уже вызывается
@@ -17,7 +19,12 @@ ensureLoaded()
 
 const { isOwner } = useAuth()
 const { refresh: refreshGames } = useGames()
+const { refresh: refreshMovies } = useMovies()
+const { available: moviesAvailable } = useMoviesAvailability()
 const confirm = useConfirm()
+
+// Раздел фильмов включается сам после применения 0006_movies.sql.
+ensureMoviesAvailability()
 
 // В PrimeVue 4.5 ConfirmDialog не пробрасывает dismissableMask в Dialog,
 // поэтому клик по подложке обрабатываем сами через pt. Закрываем только когда
@@ -40,7 +47,10 @@ const confirmDialogPt = {
 // RLS отдаёт гостю только опубликованные игры, владельцу — ещё и черновики.
 // После входа/выхода список надо перезапросить, иначе в памяти остаётся набор
 // от прошлой сессии: черновики появлялись только после перезагрузки страницы.
-watch(isOwner, () => refreshGames())
+watch(isOwner, () => {
+  refreshGames()
+  if (moviesAvailable.value) refreshMovies()
+})
 </script>
 
 <template>

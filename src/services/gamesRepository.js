@@ -1,19 +1,11 @@
-import { isSupabaseConfigured } from './supabaseClient'
-import * as localGamesRepo from './localGamesRepo'
-import * as supabaseGamesRepo from './supabaseGamesRepo'
+import { catalogs } from '../config/catalogs'
+import { createCatalogRepository } from './catalogRepository'
 
 /**
- * Фасад над источником данных — компоненты не знают, откуда берутся игры.
- *
- * Локальный режим: данные в localStorage (localGamesRepo) — включается,
- *                  когда VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY не заданы.
- * Supabase:        данные в Postgres (supabaseGamesRepo) — включается сам,
- *                  как только заполнены VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY.
- *
- * Набор методов у обоих репозиториев одинаковый: list / getBySlug / create / update / remove.
+ * Фасад данных игр. Остался отдельным модулем, чтобы существующие импорты
+ * не менялись: внутри — общий репозиторий каталога.
  */
-export { isSupabaseConfigured }
+export { isSupabaseConfigured } from './supabaseClient'
 
-export const backendMode = isSupabaseConfigured ? 'supabase' : 'local'
+export const gamesRepository = createCatalogRepository(catalogs.games)
 
-export const gamesRepository = isSupabaseConfigured ? supabaseGamesRepo : localGamesRepo

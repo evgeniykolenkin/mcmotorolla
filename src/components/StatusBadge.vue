@@ -9,6 +9,8 @@ import { statusTone } from '../utils/format'
  */
 const props = defineProps({
   status: { type: String, default: '' },
+  labels: { type: Object, default: null },
+  shortLabels: { type: Object, default: null },
   variant: {
     type: String,
     default: 'overlay',
@@ -16,7 +18,13 @@ const props = defineProps({
   }
 })
 
-const view = computed(() => statusTone(props.status))
+const view = computed(() =>
+  statusTone(
+    props.status,
+    props.labels ?? undefined,
+    props.shortLabels ?? undefined
+  )
+)
 </script>
 
 <template>

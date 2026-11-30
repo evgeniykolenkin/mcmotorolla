@@ -1,13 +1,31 @@
 <script setup>
 import { computed } from 'vue'
-import { useGames } from '../composables/useGames'
+import { useCatalog } from '../composables/useCatalog'
 
-const { stats } = useGames()
+const props = defineProps({
+  catalog: { type: Object, required: true }
+})
+
+const { stats } = useCatalog(props.catalog)
 
 const items = computed(() => [
-  { icon: 'pi pi-check-circle', label: 'Пройдено игр', value: stats.value.completed },
-  { icon: 'pi pi-star-fill', label: 'Средняя оценка', value: stats.value.average, suffix: ' / 10' },
-  { icon: 'pi pi-clock', label: 'Часов в играх', value: stats.value.hours }
+  {
+    icon: 'pi pi-check-circle',
+    label: props.catalog.stats.completed,
+    value: stats.value.completed
+  },
+  {
+    icon: 'pi pi-star-fill',
+    label: props.catalog.stats.average,
+    value: stats.value.average,
+    suffix: ' / 10'
+  },
+  {
+    icon: 'pi pi-clock',
+    label: props.catalog.duration.statLabel,
+    value: props.catalog.duration.statValue(stats.value.duration),
+    suffix: props.catalog.duration.statSuffix
+  }
 ])
 </script>
 

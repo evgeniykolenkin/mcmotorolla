@@ -5,30 +5,32 @@ import Tag from 'primevue/tag'
 import RatingBadge from './RatingBadge.vue'
 import MarkdownText from './MarkdownText.vue'
 import { useAuth } from '../composables/useAuth'
-import {
-  STATUS_LABELS,
-  formatAddedDateLabel,
-  formatCompletionStatusDate,
-  formatHours,
-  ratingTone
-} from '../utils/format'
+import { ratingTone } from '../utils/format'
 
 const props = defineProps({
-  game: { type: Object, required: true }
+  catalog: { type: Object, required: true },
+  item: { type: Object, required: true }
 })
 const emit = defineEmits(['edit', 'delete'])
 
 const { isOwner } = useAuth()
 
-const tone = computed(() => ratingTone(props.game.rating))
-const statusLabel = computed(() => STATUS_LABELS[props.game.status] ?? STATUS_LABELS.completed)
-// Для «Прохожу сейчас» дату не дублируем: статус уже виден в бейдже.
-const completionLabel = computed(() =>
-  formatCompletionStatusDate(props.game.status, props.game.completedAt)
+const tone = computed(() => ratingTone(props.item.rating))
+const statusLabel = computed(
+  () =>
+    props.catalog.statusLabels[props.item.status] ??
+    props.catalog.statusLabels.completed
 )
-const addedLabel = computed(() => formatAddedDateLabel(props.game.createdAt))
+const completionLabel = computed(() =>
+  props.catalog.date.statusLabel(props.item.status, props.item.finishedAt)
+)
+const addedLabel = computed(() => props.catalog.date.addedLabel(props.item.createdAt))
+const durationLabel = computed(() =>
+  props.item.duration ? props.catalog.duration.format(props.item.duration) : ''
+)
+const external = computed(() => props.catalog.externalLink(props.item))
 const initials = computed(() =>
-  props.game.title
+  props.item.title
     .replace(/[^\p{L}\p{N}\s]/gu, '')
     .split(/\s+/)
     .filter(Boolean)
@@ -37,19 +39,15 @@ const initials = computed(() =>
     .join('')
     .toUpperCase()
 )
-// Ссылка на магазин есть только у записей, сохранённых с подсказкой Steam
-const steamUrl = computed(() =>
-  props.game.steamAppId ? `https://store.steampowered.com/app/${props.game.steamAppId}/` : ''
-)
 </script>
 
 <template>
   <article class="detail">
     <div class="detail__cover surface">
       <img
-        v-if="game.coverUrl"
-        :src="game.coverUrl"
-        :alt="game.title"
+        v-if="item.coverUrl"
+        :src="item.coverUrl"
+        :alt="item.title"
         class="detail__image"
       />
       <div v-else class="cover-fallback detail__fallback">
@@ -61,33 +59,33 @@ const steamUrl = computed(() =>
       <div class="detail__top">
         <div>
           <div class="detail__headline">
-            <h1 class="detail__title">{{ game.title }}</h1>
+            <h1 class="detail__title">{{ item.title }}</h1>
             <a
-              v-if="steamUrl"
-              class="detail__steam"
-              :href="steamUrl"
+              v-if="external"
+              class="detail__external"
+              :href="external.url"
               target="_blank"
               rel="noopener noreferrer"
-              title="Страница игры в Steam"
+              :title="external.title"
             >
               <i class="pi pi-external-link" />
-              <span>Steam</span>
+              <span>{{ external.label }}</span>
             </a>
           </div>
-          <p v-if="game.genre || game.releaseYear" class="muted">
-            <template v-if="game.genre">{{ game.genre }}</template>
-            <template v-if="game.genre && game.releaseYear"> · </template>
-            <template v-if="game.releaseYear">{{ game.releaseYear }}</template>
+          <p v-if="item.genre || item.releaseYear" class="muted">
+            <template v-if="item.genre">{{ item.genre }}</template>
+            <template v-if="item.genre && item.releaseYear"> · </template>
+            <template v-if="item.releaseYear">{{ item.releaseYear }}</template>
           </p>
         </div>
 
-        <div class="detail__actions" v-if="isOwner">
+        <div v-if="isOwner" class="detail__actions">
           <Button
             label="Редактировать"
             icon="pi pi-pencil"
             size="small"
             outlined
-            @click="emit('edit', game)"
+            @click="emit('edit', item)"
           />
           <Button
             label="Удалить"
@@ -95,24 +93,24 @@ const steamUrl = computed(() =>
             size="small"
             outlined
             severity="danger"
-            @click="emit('delete', game)"
+            @click="emit('delete', item)"
           />
         </div>
       </div>
 
       <div class="detail__rating">
-        <RatingBadge :rating="game.rating" size="lg" />
+        <RatingBadge :rating="item.rating" size="lg" />
         <span class="detail__tone" :class="`tone-${tone.tone}`">{{ tone.label }}</span>
       </div>
 
       <div class="detail__meta">
-        <Tag :value="game.platform" severity="secondary" />
+        <Tag v-if="item.category" :value="item.category" severity="secondary" />
         <Tag :value="statusLabel" severity="contrast" />
         <span v-if="completionLabel" class="detail__meta-item muted">
           <i class="pi pi-calendar" /> {{ completionLabel }}
         </span>
-        <span class="detail__meta-item muted" v-if="game.hours">
-          <i class="pi pi-clock" /> {{ formatHours(game.hours) }}
+        <span v-if="durationLabel" class="detail__meta-item muted">
+          <i class="pi pi-clock" /> {{ durationLabel }}
         </span>
         <span
           v-if="addedLabel"
@@ -121,15 +119,15 @@ const steamUrl = computed(() =>
         >
           <i class="pi pi-calendar-plus" /> {{ addedLabel }}
         </span>
-        <Tag v-if="!game.published" value="Черновик" severity="warn" />
+        <Tag v-if="!item.published" value="Черновик" severity="warn" />
       </div>
 
-      <blockquote v-if="game.verdict" class="detail__verdict">
-        {{ game.verdict }}
+      <blockquote v-if="item.verdict" class="detail__verdict">
+        {{ item.verdict }}
       </blockquote>
 
-      <MarkdownText v-if="game.review" class="detail__review" :text="game.review || ''" />
-      <p v-else class="muted">Описание прохождения пока не заполнено.</p>
+      <MarkdownText v-if="item.review" class="detail__review" :text="item.review || ''" />
+      <p v-else class="muted">{{ catalog.labels.emptyReview }}</p>
 
       <!-- Комментарии живут в этой же колонке: обложка остаётся sticky на всю высоту статьи. -->
       <slot name="after-content" />
@@ -192,8 +190,7 @@ const steamUrl = computed(() =>
   font-size: clamp(1.7rem, 3vw, 2.4rem);
 }
 
-/* Ссылка на Steam — рядом с названием, тихая пилюля, чтобы не спорить с заголовком */
-.detail__steam {
+.detail__external {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -208,18 +205,17 @@ const steamUrl = computed(() =>
   transition: color 0.15s ease, border-color 0.15s ease;
 }
 
-.detail__steam i {
+.detail__external i {
   font-size: 0.72rem;
   line-height: 1;
 }
 
-.detail__steam:hover {
+.detail__external:hover {
   color: var(--app-accent);
   border-color: var(--app-accent);
 }
 
-/* Название магазина и иконка в одной строке без скачков высоты */
-.detail__steam span {
+.detail__external span {
   line-height: 1;
 }
 

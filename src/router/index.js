@@ -5,23 +5,38 @@ const routes = [
   {
     path: '/',
     name: 'home',
-    component: HomeView
+    component: HomeView,
+    meta: { title: 'Игры' }
+  },
+  {
+    path: '/movies',
+    name: 'movies',
+    component: () => import('../views/MoviesView.vue'),
+    meta: { title: 'Фильмы' }
   },
   {
     path: '/game/:slug',
     name: 'game',
     component: () => import('../views/GameView.vue'),
-    props: true
+    meta: { title: 'Игра' }
+  },
+  {
+    path: '/movie/:slug',
+    name: 'movie',
+    component: () => import('../views/MovieView.vue'),
+    meta: { title: 'Фильм' }
   },
   {
     path: '/admin',
     name: 'admin',
-    component: () => import('../views/AdminView.vue')
+    component: () => import('../views/AdminView.vue'),
+    meta: { title: 'Панель админа' }
   },
   {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
-    component: () => import('../views/NotFoundView.vue')
+    component: () => import('../views/NotFoundView.vue'),
+    meta: { title: 'Страница не найдена' }
   }
 ]
 
@@ -36,8 +51,9 @@ const router = createRouter({
 })
 
 router.afterEach((to) => {
-  const base = 'mcmotorolla — игры, которые я прошёл'
+  const base = 'mcmotorolla — игры и фильмы, которые я прошёл'
   document.title = to.name === 'home' ? base : `${to.meta.title ?? 'Страница'} · mcmotorolla`
 })
 
 export default router
+

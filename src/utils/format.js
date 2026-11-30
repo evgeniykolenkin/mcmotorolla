@@ -64,6 +64,26 @@ export function formatHours(value) {
   return `${String(value).replace('.', ',')} ч`
 }
 
+/** Минуты → '2 ч 15 мин' (для фильмов). */
+export function formatMinutes(value) {
+  if (value === null || value === undefined || value === '') return ''
+  const minutes = Math.max(0, Math.round(Number(value)))
+  if (!Number.isFinite(minutes)) return ''
+
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  if (!hours) return `${rest} мин`
+  if (!rest) return `${hours} ч`
+  return `${hours} ч ${rest} мин`
+}
+
+/** Сумма минут → десятичные часы без лишнего нуля: 135 → '2,3'. */
+export function formatHoursFromMinutes(value) {
+  const minutes = Number(value)
+  if (!Number.isFinite(minutes) || minutes <= 0) return '0'
+  return (Math.round((minutes / 60) * 10) / 10).toString().replace('.', ',')
+}
+
 export const RATING_LABELS = {
   10: 'Шедевр',
   9: 'Великолепно',
@@ -94,19 +114,25 @@ export const STATUS_LABELS = Object.fromEntries(
 /**
  * Подпись даты прохождения с учётом статуса: «Пройдена: 15 марта 2024».
  * Для «Прохожу сейчас» возвращает пустую строку — статус уже виден в бейдже.
+ * labels можно переопределить для другого каталога (например, фильмов).
  */
-export function formatCompletionStatusDate(status, completedAt) {
+export function formatCompletionStatusDate(
+  status,
+  completedAt,
+  labels = STATUS_LABELS,
+  unknownLabel = 'дата неизвестна'
+) {
   const value = status || 'completed'
   if (value === 'playing') return ''
 
-  const label = STATUS_LABELS[value] ?? STATUS_LABELS.completed
-  return `${label}: ${formatDate(completedAt) || 'дата неизвестна'}`
+  const label = labels[value] ?? labels.completed
+  return `${label}: ${formatDate(completedAt) || unknownLabel}`
 }
 
 /** Подпись даты создания карточки: «Добавлена: 15 марта 2024»; без даты — пустая строка. */
-export function formatAddedDateLabel(createdAt) {
+export function formatAddedDateLabel(createdAt, adjective = 'Добавлена') {
   const date = formatDate(createdAt)
-  return date ? `Добавлена: ${date}` : ''
+  return date ? `${adjective}: ${date}` : ''
 }
 
 /**
@@ -123,12 +149,16 @@ export const STATUS_SHORT_LABELS = {
  * Статус для бейджа: старые записи без статуса считаем пройденными —
  * ровно так же, как сортировка «По статусу прохождения» в useGames.
  */
-export function statusTone(status) {
-  const value = STATUS_SHORT_LABELS[status] ? status : 'completed'
+export function statusTone(
+  status,
+  labels = STATUS_LABELS,
+  shortLabels = STATUS_SHORT_LABELS
+) {
+  const value = shortLabels[status] ? status : 'completed'
   return {
     tone: value,
-    short: STATUS_SHORT_LABELS[value],
-    label: STATUS_LABELS[value]
+    short: shortLabels[value],
+    label: labels[value]
   }
 }
 

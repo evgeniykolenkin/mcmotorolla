@@ -9,20 +9,21 @@ import { site } from '../config/site'
 import { useAuth } from '../composables/useAuth'
 import { useTheme } from '../composables/useTheme'
 import { useSiteContent } from '../composables/useSiteContent'
+import { useMoviesAvailability } from '../composables/useMoviesAvailability'
 
 const router = useRouter()
 const route = useRoute()
 const { isOwner } = useAuth()
 const { isDark, toggleTheme } = useTheme()
 const { content, ensureLoaded, pending } = useSiteContent()
+const { available: moviesAvailable } = useMoviesAvailability()
 
 // Дефолты видны сразу, сохранённые тексты подставятся после ответа базы
 ensureLoaded()
 
-// Когда появится раздел фильмов, достаточно включить флаг и добавить маршруты.
-const MOVIES_ENABLED = false
-
-const primaryNav = [
+// Пункт «Фильмы» включается сам, когда в базе появится таблица movies
+// (supabase/0006_movies.sql). До этого он виден как «скоро».
+const primaryNav = computed(() => [
   {
     key: 'games',
     label: 'Игры',
@@ -34,11 +35,11 @@ const primaryNav = [
     key: 'movies',
     label: 'Фильмы',
     icon: 'pi pi-video',
-    to: MOVIES_ENABLED ? { name: 'movies' } : null,
+    to: moviesAvailable.value ? { name: 'movies' } : null,
     activeFor: ['movies', 'movie'],
-    soon: !MOVIES_ENABLED
+    soon: !moviesAvailable.value
   }
-]
+])
 
 const avatarVisible = ref(false)
 const mobileOpen = ref(false)

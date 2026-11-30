@@ -4,10 +4,10 @@ import { RouterLink } from 'vue-router'
 import Tag from 'primevue/tag'
 import RatingBadge from './RatingBadge.vue'
 import StatusBadge from './StatusBadge.vue'
-import { formatAddedDateLabel, formatCompletionStatusDate, formatHours } from '../utils/format'
 
 const props = defineProps({
-  game: { type: Object, required: true },
+  catalog: { type: Object, required: true },
+  item: { type: Object, required: true },
   // grid — обложка сверху, list — горизонтальная строка на главной
   layout: {
     type: String,
@@ -17,7 +17,7 @@ const props = defineProps({
 })
 
 const initials = computed(() =>
-  props.game.title
+  props.item.title
     .replace(/[^\p{L}\p{N}\s]/gu, '')
     .split(/\s+/)
     .filter(Boolean)
@@ -28,46 +28,53 @@ const initials = computed(() =>
 )
 
 const completionLabel = computed(() =>
-  formatCompletionStatusDate(props.game.status, props.game.completedAt)
+  props.catalog.date.statusLabel(props.item.status, props.item.finishedAt)
 )
-const addedLabel = computed(() => formatAddedDateLabel(props.game.createdAt))
+const addedLabel = computed(() => props.catalog.date.addedLabel(props.item.createdAt))
+const durationLabel = computed(() =>
+  props.item.duration ? props.catalog.duration.format(props.item.duration) : ''
+)
 </script>
 
 <template>
   <RouterLink
-    :to="{ name: 'game', params: { slug: game.slug } }"
-    class="game-card surface"
-    :class="`game-card--${layout}`"
+    :to="{ name: catalog.routes.detail, params: { slug: item.slug } }"
+    class="catalog-card surface"
+    :class="`catalog-card--${layout}`"
   >
     <template v-if="layout === 'grid'">
-      <div class="game-card__cover">
+      <div class="catalog-card__cover">
         <img
-          v-if="game.coverUrl"
-          :src="game.coverUrl"
-          :alt="game.title"
+          v-if="item.coverUrl"
+          :src="item.coverUrl"
+          :alt="item.title"
           loading="lazy"
-          class="game-card__image"
+          class="catalog-card__image"
         />
-        <div v-else class="cover-fallback game-card__fallback">
+        <div v-else class="cover-fallback catalog-card__fallback">
           <span>{{ initials }}</span>
         </div>
 
-        <div class="game-card__badges">
-          <Tag v-if="!game.published" value="Черновик" severity="warn" />
-          <StatusBadge :status="game.status" />
+        <div class="catalog-card__badges">
+          <Tag v-if="!item.published" value="Черновик" severity="warn" />
+          <StatusBadge
+            :status="item.status"
+            :labels="catalog.statusLabels"
+            :short-labels="catalog.statusShortLabels"
+          />
         </div>
-        <RatingBadge :rating="game.rating" class="game-card__rating" />
+        <RatingBadge :rating="item.rating" class="catalog-card__rating" />
       </div>
 
-      <div class="game-card__body">
-        <h3 class="game-card__title">{{ game.title }}</h3>
-        <p class="game-card__verdict muted">{{ game.verdict || game.genre }}</p>
-        <div class="game-card__meta muted">
-          <span>{{ game.platform }}</span>
-          <span v-if="game.releaseYear">· {{ game.releaseYear }}</span>
-          <span v-if="game.hours">· {{ formatHours(game.hours) }}</span>
+      <div class="catalog-card__body">
+        <h3 class="catalog-card__title">{{ item.title }}</h3>
+        <p class="catalog-card__verdict muted">{{ item.verdict || item.genre }}</p>
+        <div class="catalog-card__meta muted">
+          <span v-if="item.category">{{ item.category }}</span>
+          <span v-if="item.releaseYear">· {{ item.releaseYear }}</span>
+          <span v-if="durationLabel">· {{ durationLabel }}</span>
         </div>
-        <div v-if="completionLabel || addedLabel" class="game-card__dates muted">
+        <div v-if="completionLabel || addedLabel" class="catalog-card__dates muted">
           <span v-if="completionLabel">
             <i class="pi pi-calendar" /> {{ completionLabel }}
           </span>
@@ -79,39 +86,44 @@ const addedLabel = computed(() => formatAddedDateLabel(props.game.createdAt))
     </template>
 
     <template v-else>
-      <div class="game-row__cover">
+      <div class="catalog-row__cover">
         <img
-          v-if="game.coverUrl"
-          :src="game.coverUrl"
-          :alt="game.title"
+          v-if="item.coverUrl"
+          :src="item.coverUrl"
+          :alt="item.title"
           loading="lazy"
-          class="game-row__image"
+          class="catalog-row__image"
         />
-        <div v-else class="cover-fallback game-row__fallback">
+        <div v-else class="cover-fallback catalog-row__fallback">
           <span>{{ initials }}</span>
         </div>
       </div>
 
-      <div class="game-row__body">
-        <div class="game-row__head">
-          <h3 class="game-row__title">{{ game.title }}</h3>
-          <RatingBadge :rating="game.rating" class="game-row__rating" />
+      <div class="catalog-row__body">
+        <div class="catalog-row__head">
+          <h3 class="catalog-row__title">{{ item.title }}</h3>
+          <RatingBadge :rating="item.rating" class="catalog-row__rating" />
         </div>
 
-        <p class="game-row__verdict muted">{{ game.verdict || game.genre }}</p>
+        <p class="catalog-row__verdict muted">{{ item.verdict || item.genre }}</p>
 
-        <div class="game-row__foot">
-          <div class="game-row__badges">
-            <Tag v-if="!game.published" value="Черновик" severity="warn" />
-            <StatusBadge :status="game.status" variant="inline" />
+        <div class="catalog-row__foot">
+          <div class="catalog-row__badges">
+            <Tag v-if="!item.published" value="Черновик" severity="warn" />
+            <StatusBadge
+              :status="item.status"
+              :labels="catalog.statusLabels"
+              :short-labels="catalog.statusShortLabels"
+              variant="inline"
+            />
           </div>
-          <div class="game-row__meta muted">
-            <span>{{ game.platform }}</span>
-            <span v-if="game.releaseYear">· {{ game.releaseYear }}</span>
-            <span v-if="game.hours">· {{ formatHours(game.hours) }}</span>
+          <div class="catalog-row__meta muted">
+            <span v-if="item.category">{{ item.category }}</span>
+            <span v-if="item.releaseYear">· {{ item.releaseYear }}</span>
+            <span v-if="durationLabel">· {{ durationLabel }}</span>
           </div>
         </div>
-        <div v-if="completionLabel || addedLabel" class="game-row__dates muted">
+        <div v-if="completionLabel || addedLabel" class="catalog-row__dates muted">
           <span v-if="completionLabel">
             <i class="pi pi-calendar" /> {{ completionLabel }}
           </span>
@@ -124,40 +136,41 @@ const addedLabel = computed(() => formatAddedDateLabel(props.game.createdAt))
   </RouterLink>
 </template>
 
+
 <style scoped>
-.game-card {
+.catalog-card {
   display: flex;
   flex-direction: column;
   overflow: hidden;
   transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
-.game-card:hover {
+.catalog-card:hover {
   transform: translateY(-4px);
   border-color: color-mix(in srgb, var(--app-accent) 45%, transparent);
   box-shadow: 0 22px 44px -30px color-mix(in srgb, var(--app-accent) 75%, transparent);
 }
 
-.game-card__cover {
+.catalog-card__cover {
   position: relative;
   aspect-ratio: 3 / 4;
   background: var(--app-surface-2);
 }
 
-.game-card__image {
+.catalog-card__image {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
 
-.game-card__fallback {
+.catalog-card__fallback {
   width: 100%;
   height: 100%;
   font-size: 2rem;
 }
 
-.game-card__badges {
+.catalog-card__badges {
   position: absolute;
   top: 10px;
   right: 10px;
@@ -169,7 +182,7 @@ const addedLabel = computed(() => formatAddedDateLabel(props.game.createdAt))
   max-width: calc(100% - 20px);
 }
 
-.game-card__rating {
+.catalog-card__rating {
   position: absolute;
   left: 10px;
   bottom: 10px;
@@ -177,20 +190,20 @@ const addedLabel = computed(() => formatAddedDateLabel(props.game.createdAt))
   backdrop-filter: blur(6px);
 }
 
-.game-card__body {
+.catalog-card__body {
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 14px 15px 16px;
 }
 
-.game-card__title {
+.catalog-card__title {
   font-size: 1rem;
   font-weight: 700;
   line-height: 1.25;
 }
 
-.game-card__verdict {
+.catalog-card__verdict {
   font-size: 0.83rem;
   line-height: 1.4;
   display: -webkit-box;
@@ -200,16 +213,15 @@ const addedLabel = computed(() => formatAddedDateLabel(props.game.createdAt))
   overflow: hidden;
 }
 
-.game-card__meta {
+.catalog-card__meta {
   font-size: 0.75rem;
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
 
-/* Подписи дат как в подробном просмотре: без них непонятно, что за дата */
-.game-card__dates,
-.game-row__dates {
+.catalog-card__dates,
+.catalog-row__dates {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 8px;
@@ -217,61 +229,60 @@ const addedLabel = computed(() => formatAddedDateLabel(props.game.createdAt))
   line-height: 1.35;
 }
 
-.game-card__dates {
+.catalog-card__dates {
   flex-direction: column;
 }
 
-.game-card__dates span,
-.game-row__dates span {
+.catalog-card__dates span,
+.catalog-row__dates span {
   display: inline-flex;
   align-items: flex-start;
   gap: 5px;
 }
 
-.game-card__dates .pi,
-.game-row__dates .pi {
+.catalog-card__dates .pi,
+.catalog-row__dates .pi {
   flex: 0 0 auto;
   margin-top: 1px;
   font-size: 0.72rem;
   opacity: 0.75;
 }
 
-/* Список: компактная строка с обложкой слева, без «прыжка» при наведении */
-.game-card--list {
+.catalog-card--list {
   display: grid;
   grid-template-columns: 75px minmax(0, 1fr);
   min-height: 100px;
   transition: box-shadow 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
 }
 
-.game-card--list:hover {
+.catalog-card--list:hover {
   transform: none;
   border-color: color-mix(in srgb, var(--app-accent) 40%, transparent);
   background: color-mix(in srgb, var(--app-accent) 3%, var(--app-surface));
   box-shadow: 0 18px 36px -30px color-mix(in srgb, var(--app-accent) 65%, transparent);
 }
 
-.game-row__cover {
+.catalog-row__cover {
   overflow: hidden;
   min-height: 100px;
   background: var(--app-surface-2);
 }
 
-.game-row__image {
+.catalog-row__image {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
 
-.game-row__fallback {
+.catalog-row__fallback {
   width: 100%;
   height: 100%;
   min-height: 100px;
   font-size: 1.1rem;
 }
 
-.game-row__body {
+.catalog-row__body {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -279,14 +290,14 @@ const addedLabel = computed(() => formatAddedDateLabel(props.game.createdAt))
   padding: 9px 16px 10px;
 }
 
-.game-row__head {
+.catalog-row__head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
 }
 
-.game-row__title {
+.catalog-row__title {
   min-width: 0;
   font-size: 0.98rem;
   font-weight: 700;
@@ -296,11 +307,11 @@ const addedLabel = computed(() => formatAddedDateLabel(props.game.createdAt))
   text-overflow: ellipsis;
 }
 
-.game-row__rating {
+.catalog-row__rating {
   flex: 0 0 auto;
 }
 
-.game-row__verdict {
+.catalog-row__verdict {
   max-width: 86ch;
   font-size: 0.82rem;
   line-height: 1.4;
@@ -311,7 +322,7 @@ const addedLabel = computed(() => formatAddedDateLabel(props.game.createdAt))
   overflow: hidden;
 }
 
-.game-row__foot {
+.catalog-row__foot {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -320,67 +331,67 @@ const addedLabel = computed(() => formatAddedDateLabel(props.game.createdAt))
   padding-top: 2px;
 }
 
-.game-row__badges {
+.catalog-row__badges {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.game-row__meta {
+.catalog-row__meta {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   font-size: 0.72rem;
 }
 
-.game-row__dates {
+.catalog-row__dates {
   font-size: 0.7rem;
 }
 
 @media (max-width: 640px) {
-  .game-card--list {
+  .catalog-card--list {
     grid-template-columns: 72px minmax(0, 1fr);
     min-height: 96px;
   }
 
-  .game-row__cover,
-  .game-row__fallback {
+  .catalog-row__cover,
+  .catalog-row__fallback {
     min-height: 96px;
   }
 
-  .game-row__fallback {
+  .catalog-row__fallback {
     font-size: 1rem;
   }
 
-  .game-row__body {
+  .catalog-row__body {
     gap: 3px;
     padding: 8px 12px 8px 13px;
   }
 
-  .game-row__head {
+  .catalog-row__head {
     gap: 8px;
   }
 
-  .game-row__title {
+  .catalog-row__title {
     font-size: 0.92rem;
   }
 
-  .game-row__verdict {
+  .catalog-row__verdict {
     font-size: 0.78rem;
   }
 
-  .game-row__foot {
+  .catalog-row__foot {
     flex-wrap: nowrap;
     gap: 4px 8px;
     padding-top: 1px;
   }
 
-  .game-row__badges {
+  .catalog-row__badges {
     flex: 0 0 auto;
   }
 
-  .game-row__meta {
+  .catalog-row__meta {
     flex: 1 1 auto;
     min-width: 0;
     display: block;
@@ -390,7 +401,7 @@ const addedLabel = computed(() => formatAddedDateLabel(props.game.createdAt))
     text-overflow: ellipsis;
   }
 
-  .game-row__dates {
+  .catalog-row__dates {
     gap: 2px 6px;
     font-size: 0.68rem;
   }
