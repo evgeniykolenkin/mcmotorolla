@@ -1,9 +1,8 @@
-# mcmotorolla — дневник пройденных игр
+# mcmotorolla — дневник игр и фильмов
 
 Публичный сайт-дневник стримера [mcmotorolla](https://www.twitch.tv/mcmotorolla) (Twitch ·
-[Telegram](https://t.me/mcmotoroller)): список пройденных игр
-с оценкой от 1 до 10 и заметками о прохождении. Читать может любой, редактировать — только владелец
-через скрытую страницу `/admin`.
+[Telegram](https://t.me/mcmotoroller)): игры и фильмы с оценкой от 1 до 10 и заметками.
+Читать может любой, редактировать — только владелец через скрытую страницу `/admin`.
 
 Код: [github.com/evgeniykolenkin/mcmotorolla](https://github.com/evgeniykolenkin/mcmotorolla) (MIT).
 
@@ -35,9 +34,11 @@ npm run preview   # локальный просмотр сборки
 
 | Путь | Что это |
 | --- | --- |
-| `/` | главная: статистика, поиск, сортировка, сетка или список игр |
+| `/` | игры: статистика, поиск, сортировка, сетка или список |
+| `/movies` | фильмы: тот же каталог, но с постером, режиссёром и длительностью |
 | `/game/:slug` | страница игры: оценка, вывод, заметки о прохождении и гостевые комментарии |
-| `/admin` | вход владельца и CRUD-панель (для остальных — просто форма входа) |
+| `/movie/:slug` | страница фильма: оценка, впечатления и гостевые комментарии |
+| `/admin` | вход владельца и CRUD-панель с вкладками «Игры» / «Фильмы» (`?tab=games|movies`) |
 | `*` | страница 404 |
 
 Кнопка «Назад» на странице игры помнит, откуда пришли: из панели админа ведёт обратно
@@ -76,8 +77,8 @@ npm run preview   # локальный просмотр сборки
   «Прохожу» или «Брошена» (полная подпись в `title`); записи без статуса показываются
   как пройденные.
 - На главной видны только опубликованные игры (черновики — в `/admin`).
-- Фильтр платформ на главной временно скрыт (код с комментарием оставлен в
-  `GamesToolbar.vue`); платформа по-прежнему выбирается в форме игры.
+- Фильтр платформ на главной временно скрыт (логика фильтра категории осталась
+  в `CatalogToolbar.vue` / `useCatalog.js`); платформа по-прежнему выбирается в форме игры.
 
 ## Данные и авторизация (Supabase)
 
@@ -96,6 +97,8 @@ cp .env.example .env.local   # Windows: Copy-Item .env.example .env.local
 | `VITE_SUPABASE_ANON_KEY` | publishable key `sb_publishable_...` (не `sb_secret_...`!) |
 | `VITE_OWNER_EMAIL` | email владельца; с ним форма входа спрашивает только пароль |
 | `VITE_OWNER_PASSWORD` | только для локального режима (когда Supabase не настроен) |
+| `TMDB_API_KEY` | серверный ключ TMDB для автозаполнения фильмов (без `VITE_`, в бандл не попадает) |
+| `TMDB_READ_ACCESS_TOKEN` | альтернатива `TMDB_API_KEY`: read access token TMDB (тоже только на сервере) |
 
 Если `VITE_OWNER_EMAIL` пуст, форма входа дополнительно спросит email. После правки
 `.env.local` перезапустите `npm run dev`: Vite читает переменные окружения при старте
@@ -123,6 +126,11 @@ cp .env.example .env.local   # Windows: Copy-Item .env.example .env.local
    Затем — `supabase/0005_optional_completed_at.sql`: разрешает `null` в `completed_at`
    для игр с неизвестной датой прохождения. **Применить до деплоя** кода с пунктом
    «Не помню дату», иначе сохранение такой игры вернёт ошибку миграции.
+   Для раздела фильмов — `supabase/0006_movies.sql`: таблица `movies`, индексы,
+   RLS и гранты. Без неё вкладка «Фильмы» остаётся disabled с пометкой «скоро»,
+   а игры работают как раньше. Затем — `supabase/0007_comments_targets.sql`:
+   `comments.movie_id`, nullable `game_id`, проверка «ровно одна цель» и обновлённые
+   RLS-политики/триггер. Обе миграции идемпотентны.
 3. **Authentication → Users → Add user**: email владельца + пароль, включить
    **Auto Confirm User**.
 4. **Authentication → Sign In / Providers → Email**: выключить **Allow new users to sign up** —
@@ -323,35 +331,47 @@ Publishable key публичный — доступ к строкам огран
 
 ```
 src/
-  components/     AppHeader, StatsBar, GamesToolbar, GameCard, RatingBadge,
-                  RatingInput, GameFormDialog, GameDetail, CommentsSection,
-                  CommentItem, CommentForm, LoginPanel, EmptyState, ScrollTopButton,
+  components/     AppHeader, CatalogCard, CatalogDetail, CatalogFormDialog,
+                  CatalogToolbar, CatalogStats, AdminCatalogTabs, AdminCatalogPanel,
+                  GamesHero, RatingBadge, RatingInput, CommentsSection, CommentItem,
+                  CommentForm, LoginPanel, EmptyState, ScrollTopButton,
                   EditableText, EditTextPopover, ImageEditDialog, HeroButtonDialog,
                   ThemeMenu, BrandAvatar, MarkdownText
-  composables/    useGames (состояние, поиск, сортировка), useAuth, useTheme, useSiteContent,
-                  useSiteTheme (цветовой пресет сайта), useComments (загрузка/пагинация/отправка),
+  composables/    useCatalog (общее состояние каталога), useGames/useMovies (фасады),
+                  useMoviesAvailability (включение фильмов после миграции),
+                  useAuth, useTheme, useSiteContent, useSiteTheme (цветовой пресет сайта),
+                  useComments (загрузка/пагинация/отправка),
                   useGuestIdentity (ник и guest_id), useTypeToSearch (фокус в поиск при печати вне полей)
   config/         site.js — ник, ссылки, тексты; content.js — дефолты правок с сайта,
                   набор иконок и позиций фона; themes.js — цветовые пресеты;
+                  catalogs.js — описания каталогов игр и фильмов;
                   comments.js — лимиты 500/40 и размер страницы
   theme/          presets.js — PrimeVue preset для выбранной цветовой темы
   router/         маршруты и заголовки страниц
-  services/       gamesRepository.js (фасад), supabaseGamesRepo.js, supabaseClient.js,
-                  localGamesRepo.js (localStorage), steamClient.js (автозаполнение),
+  services/       catalogRepository.js (общий CRUD для Supabase/localStorage),
+                  gamesRepository.js / moviesRepository.js (фасады каталогов),
+                  supabaseClient.js, steamClient.js / tmdbClient.js (автозаполнение),
+                  metadataClient.js (единый формат подсказок Steam/TMDB),
                   settingsRepository.js (тексты сайта) + supabase/localSettingsRepo.js,
                   mediaRepo.js (загрузка картинок в Storage),
                   commentsRepository.js (фасад комментариев) + supabaseCommentsRepo.js
   styles/         base.css — токены (в т.ч. --control-h и --app-header-height),
-                  тёмная/светлая тема, markdown
+                  тёмная/светлая тема, markdown; catalog-form.css и admin-catalog.css —
+                  общие стили формы и таблицы каталога
   utils/          slugify, format (даты, оценки, статусы, цвета), image (сжатие),
                   markdown (рендер)
-  views/          HomeView, GameView, AdminView, NotFoundView
-api/               _steamClient.js — клиент Steam Store API, steam.js — функция /api/steam
+  views/          CatalogView/CatalogDetailView (общее ядро), HomeView/GameView,
+                  MoviesView/MovieView, AdminView, NotFoundView
+api/               _steamClient.js + steam.js — /api/steam;
+                  _tmdbClient.js + tmdb.js — /api/tmdb (ключ только на сервере)
 .github/workflows/ supabase-keepalive.yml — ежедневный пинг, чтобы free-проект не засыпал
 supabase/          0001_games.sql — таблица games, RLS-политики, триггер updated_at;
                    0002_game_meta.sql — колонки release_year и steam_app_id;
                    0003_site_settings_and_media.sql — тексты сайта и бакет media;
                    0004_comments.sql — гостевые комментарии, RLS, ответы, лимиты;
+                   0005_optional_completed_at.sql — nullable completed_at;
+                   0006_movies.sql — таблица movies, RLS, индексы и гранты;
+                   0007_comments_targets.sql — comments.movie_id и общие правила;
                    cleanup_demo_games.sql — разовое удаление старого демо-набора
 ```
 
@@ -430,6 +450,21 @@ supabase/          0001_games.sql — таблица games, RLS-политики
 - Модалки (форма игры и диалог картинки) закрываются кликом по затемнённому фону; пока идёт
   сохранение или загрузка файла, клик по фону игнорируется, чтобы не потерять данные.
 
+## Автозаполнение из TMDB
+
+Форма фильма (`/admin` → вкладка «Фильмы») ищет название в TMDB и подставляет
+название, постер, жанры, год, режиссёра и длительность. Оценку, дату просмотра,
+вердикт и впечатления владелец пишет сам.
+
+- Ключ TMDB читается только на сервере: `TMDB_API_KEY` или
+  `TMDB_READ_ACCESS_TOKEN`, **без префикса `VITE_`**. В Vercel это переменные
+  окружения функции `/api/tmdb`, в браузерный бандл они не попадают.
+- В `npm run dev` тот же `/api/tmdb` обслуживает middleware `tmdbDevApi` из
+  `vite.config.js`; ключ берётся из `.env.local`.
+- Без ключа форма остаётся рабочей: все поля можно заполнить вручную, а при
+  попытке поиска появится понятное сообщение.
+- Ответы кешируются: на CDN Vercel — сутки, в браузере — 10 минут.
+
 ## Репозиторий и автодеплой
 
 Репозиторий: <https://github.com/evgeniykolenkin/mcmotorolla> (public). Прод-ветка — `main`.
@@ -450,7 +485,9 @@ supabase/          0001_games.sql — таблица games, RLS-политики
    - `VITE_SUPABASE_URL` — Project URL Supabase;
    - `VITE_SUPABASE_ANON_KEY` — publishable key (`sb_publishable_...`);
    - `VITE_OWNER_EMAIL` — email владельца, чтобы `/admin` спрашивал только пароль;
-   - `VITE_OWNER_PASSWORD` — только если нужен локальный режим.
+   - `VITE_OWNER_PASSWORD` — только если нужен локальный режим;
+   - `TMDB_API_KEY` — серверный ключ TMDB для подсказок фильмов (или
+     `TMDB_READ_ACCESS_TOKEN`); без `VITE_`, чтобы не попасть в бандл.
 4. Deploy. Прод: <https://mcmotorolla.vercel.app> (в РФ `*.vercel.app` может требовать VPN).
 5. Смоук-тест прода:
    - `/` — карточки с бейджами статуса, статистика, поиск и сортировка «По статусу прохождения»;
@@ -458,9 +495,11 @@ supabase/          0001_games.sql — таблица games, RLS-политики
    - подвал: карандаш рядом с текстом меняет подпись; бренд в шапке ведёт на `/`;
    - прямой заход на `/game/elden-ring` — не 404 (работает SPA-rewrite);
    - `/admin` — вход владельца, создание и удаление записи, перезагрузка страницы;
+   - `/admin?tab=movies` — вкладка фильмов после `0006`/`0007`, автозаполнение TMDB;
    - комментарии на странице игры: отправка без ника, ответ, «Показать ответы», удаление
      владельцем (в анонимном окне кнопки удаления быть не должно);
-   - `/api/steam?action=search&q=Hades` — JSON с подсказками Steam (прокси-функция жива).
+   - `/api/steam?action=search&q=Hades` — JSON с подсказками Steam (прокси-функция жива);
+   - `/api/tmdb?action=search&q=Дюна` — JSON с подсказками TMDB (нужен `TMDB_API_KEY`).
 
 ### Рабочий цикл
 
