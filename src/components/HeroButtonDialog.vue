@@ -15,15 +15,18 @@ import {
 } from '../config/content'
 
 /**
- * Редактор одной кнопки в главной секции: подпись, ссылка, иконка и цвет.
+ * Редактор одной кнопки в hero-секции: подпись, ссылка, иконка и цвет.
  *
  * kind = 'primary' | 'secondary' — первые две кнопки (хранятся отдельными
  * ключами), kind = 'extra' — добавленные владельцем (JSON-массив в настройке
- * hero.extraButtons). Для владельца все кнопки равны: любую можно изменить
- * или удалить.
+ * `${contentKey}.extraButtons`). Кнопки общие для страниц каталога, поэтому
+ * contentKey по умолчанию — 'hero'.
  */
 const visible = defineModel({ type: Boolean, default: false })
 const props = defineProps({
+  // Ключ секции настроек. Кнопки hero общие для страниц и лежат в 'hero';
+  // проп оставлен, чтобы диалог можно было переиспользовать в другом месте.
+  contentKey: { type: String, default: 'hero' },
   kind: { type: String, default: 'extra' },
   // Индекс добавленной кнопки; -1 — создаём новую
   index: { type: Number, default: -1 },
@@ -33,6 +36,9 @@ const props = defineProps({
 const emit = defineEmits(['saved', 'removed'])
 
 const { content, save, saving } = useSiteContent()
+
+const section = computed(() => content.value[props.contentKey] ?? { extraButtons: [] })
+const extraKey = computed(() => `${props.contentKey}.extraButtons`)
 
 const draft = reactive({ label: '', url: '', icon: 'pi pi-link', color: 'accent' })
 const error = ref('')
@@ -47,15 +53,18 @@ const defaultColor = computed(() => {
 const previewAppearance = computed(() => buttonAppearance(draft.color))
 const heading = computed(() => (isEditing.value ? 'Изменить кнопку' : 'Новая кнопка'))
 const baseKeys = computed(() => [
-  `hero.${props.kind}Label`,
-  `hero.${props.kind}Url`,
-  `hero.${props.kind}Icon`,
-  `hero.${props.kind}Color`
+  `${props.contentKey}.${props.kind}Label`,
+  `${props.contentKey}.${props.kind}Url`,
+  `${props.contentKey}.${props.kind}Icon`,
+  `${props.contentKey}.${props.kind}Color`
 ])
 const canDelete = computed(() => isBase.value || (props.kind === 'extra' && props.index >= 0))
 // Больше четырёх добавленных кнопок не нужно: hero и так широкий
 const limitReached = computed(
-  () => !isBase.value && !isEditing.value && content.value.hero.extraButtons.length >= MAX_EXTRA_BUTTONS
+  () =>
+    !isBase.value &&
+    !isEditing.value &&
+    (section.value.extraButtons?.length ?? 0) >= MAX_EXTRA_BUTTONS
 )
 const previewLabel = computed(() => draft.label.trim() || 'Подпись кнопки')
 
@@ -113,11 +122,11 @@ async function submit() {
       const [labelKey, urlKey, iconKey, colorKey] = baseKeys.value
       await save({ [labelKey]: label, [urlKey]: url, [iconKey]: icon, [colorKey]: color })
     } else {
-      const list = [...content.value.hero.extraButtons]
+      const list = [...(section.value.extraButtons ?? [])]
       const payload = { label, url, icon, color }
       if (props.index >= 0 && props.index < list.length) list[props.index] = payload
       else list.push(payload)
-      await save({ 'hero.extraButtons': list })
+      await save({ [extraKey.value]: list })
     }
 
     emit('saved', label)
@@ -133,13 +142,13 @@ async function remove() {
   error.value = ''
   try {
     if (isBase.value) {
-      // Пустая ссылка убирает кнопку с главной и не возвращает дефолт из кода
+      // Пустая ссылка убирает кнопку с обеих страниц и не возвращает дефолт из кода
       const [, urlKey] = baseKeys.value
       await save({ [urlKey]: '' })
     } else {
-      const list = [...content.value.hero.extraButtons]
+      const list = [...(section.value.extraButtons ?? [])]
       list.splice(props.index, 1)
-      await save({ 'hero.extraButtons': list })
+      await save({ [extraKey.value]: list })
     }
     emit('removed', draft.label)
     visible.value = false

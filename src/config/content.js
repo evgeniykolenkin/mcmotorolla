@@ -1,35 +1,54 @@
+import { catalogs } from './catalogs'
 import { site } from './site'
 
 /**
- * Тексты, которые владелец правит прямо на сайте (шапка, главная секция, подвал).
+ * Тексты, которые владелец правит прямо на сайте (шапка, hero каталогов, подвал).
  *
  * Здесь — значения по умолчанию: они показываются, пока в базе нет своих
  * (и если Supabase недоступен). Реальные правки лежат в public.site_settings
  * и перекрывают дефолт по ключу.
  *
- * Ключ — путь через точку: 'hero.title' → content.hero.title.
+ * Ключ — путь через точку: 'hero.title' → content.hero.title,
+ * 'moviesHero.title' → content.moviesHero.title.
+ *
+ * Кнопки hero общие для всех страниц каталога: правка на главной сразу видна
+ * на странице фильмов и наоборот. Тексты и фоны у страниц остаются своими.
  */
+const sharedHeroButtons = {
+  primaryLabel: 'Смотреть на Twitch',
+  primaryUrl: site.twitchUrl,
+  primaryIcon: 'pi pi-twitch',
+  primaryColor: 'accent',
+  secondaryLabel: 'Телеграм-канал',
+  secondaryUrl: site.telegramUrl,
+  secondaryIcon: 'pi pi-telegram',
+  secondaryColor: 'outline'
+}
+
+/** Положение фона по умолчанию для любой страницы с hero. */
+const DEFAULT_HERO_BG_POSITION = '50% 50%'
+
 export const contentDefaults = {
   // В шапке правится только картинка: ник и подпись живут в src/config/site.js
   brand: {
     avatarUrl: ''
   },
+  // Главная страница (/games): свой текст и фон + общие кнопки hero.
   hero: {
     title: site.tagline,
     subtitle: site.subtitle,
-    primaryLabel: 'Смотреть на Twitch',
-    primaryUrl: site.twitchUrl,
-    primaryIcon: 'pi pi-twitch',
-    primaryColor: 'accent',
-    secondaryLabel: 'Телеграм-канал',
-    secondaryUrl: site.telegramUrl,
-    secondaryIcon: 'pi pi-telegram',
-    secondaryColor: 'outline',
+    ...sharedHeroButtons,
     // Добавленные владельцем кнопки: JSON-массив [{ label, url, icon, color }]
     extraButtons: [],
     bgUrl: '',
-    // Куда кадрировать фон главной: CSS object-position в процентах
-    bgPosition: '50% 50%'
+    bgPosition: DEFAULT_HERO_BG_POSITION
+  },
+  // Страница фильмов (/movies): только свои текст и фон, кнопки — из hero.
+  moviesHero: {
+    title: catalogs.movies.hero.title,
+    subtitle: catalogs.movies.hero.subtitle,
+    bgUrl: '',
+    bgPosition: DEFAULT_HERO_BG_POSITION
   },
   footer: {
     text: `${site.nickname} · дневник игр и фильмов`
@@ -168,43 +187,81 @@ export function normalizeBgPosition(value) {
 }
 
 /**
+ * Кнопки hero общие для страниц каталога: их читают и главная, и фильмы.
+ * Название ключа осталось `hero`, поэтому уже сохранённые кнопки не теряются.
+ */
+export const HERO_BUTTONS_CONTENT_KEY = 'hero'
+
+/** У каждой страницы свой заголовок, подзаголовок и фон. */
+const HERO_PAGE_CONTENT_KEYS = ['hero', 'moviesHero']
+const HERO_PAGE_TEXT_FIELDS = ['title', 'subtitle']
+const HERO_BUTTON_TEXT_FIELDS = [
+  'primaryLabel',
+  'primaryIcon',
+  'secondaryLabel',
+  'secondaryIcon'
+]
+
+/**
  * Пустое значение в базе не должно оставлять шапку или заголовок без текста,
  * поэтому для этих ключей пустая строка = «показывать дефолт».
  * Для картинок и ссылок кнопок hero пустая строка — осознанное действие:
  * «картинки нет» / «кнопку скрыть».
  */
 const KEEP_DEFAULT_WHEN_EMPTY = new Set([
-  'hero.title',
-  'hero.subtitle',
-  'hero.primaryLabel',
-  'hero.primaryIcon',
-  'hero.secondaryLabel',
-  'hero.secondaryIcon',
+  ...HERO_PAGE_CONTENT_KEYS.flatMap((prefix) =>
+    HERO_PAGE_TEXT_FIELDS.map((field) => `${prefix}.${field}`)
+  ),
+  ...HERO_BUTTON_TEXT_FIELDS.map((field) => `${HERO_BUTTONS_CONTENT_KEY}.${field}`),
   'footer.text'
 ])
 
 /** Ключи, которые в базе лежат строкой JSON, а в приложении — массивом. */
-const JSON_KEYS = new Set(['hero.extraButtons'])
+const JSON_KEYS = new Set([`${HERO_BUTTONS_CONTENT_KEY}.extraButtons`])
+
+/** Ключи позиции фона: значения нормализуются для каждой страницы отдельно. */
+const BG_POSITION_KEYS = new Set(
+  HERO_PAGE_CONTENT_KEYS.map((prefix) => `${prefix}.bgPosition`)
+)
+
+/** Кнопки фильмов раньше были отдельными — теперь они общие (hero.*). */
+const LEGACY_MOVIES_BUTTON_FIELDS = [
+  'primaryLabel',
+  'primaryUrl',
+  'primaryIcon',
+  'primaryColor',
+  'secondaryLabel',
+  'secondaryUrl',
+  'secondaryIcon',
+  'secondaryColor',
+  'extraButtons'
+]
 
 /**
  * Ключи, убранные из интерфейса: старые правки могли остаться в базе,
  * но в дерево контента они больше не попадают.
  */
-const DEPRECATED_KEYS = new Set(['hero.eyebrow', 'hero.eyebrowIcon'])
+const DEPRECATED_KEYS = new Set([
+  'hero.eyebrow',
+  'hero.eyebrowIcon',
+  ...LEGACY_MOVIES_BUTTON_FIELDS.map((field) => `moviesHero.${field}`)
+])
 
 /**
  * Иконки приходят из базы — проверяем по белому списку и подставляем дефолт
  * конкретного ключа (у кнопок — внешняя ссылка).
  */
-const ICON_FALLBACKS = {
-  'hero.primaryIcon': FALLBACK_ICON,
-  'hero.secondaryIcon': FALLBACK_ICON
-}
+const ICON_FALLBACKS = Object.fromEntries(
+  ['primaryIcon', 'secondaryIcon'].map((field) => [
+    `${HERO_BUTTONS_CONTENT_KEY}.${field}`,
+    FALLBACK_ICON
+  ])
+)
 
 /** Цвета базовых кнопок: пустое или неизвестное значение возвращает прежний вид. */
 const COLOR_FALLBACKS = {
-  'hero.primaryColor': 'accent',
-  'hero.secondaryColor': 'outline'
+  [`${HERO_BUTTONS_CONTENT_KEY}.primaryColor`]: 'accent',
+  [`${HERO_BUTTONS_CONTENT_KEY}.secondaryColor`]: 'outline'
 }
 
 /** 'hero.title' → значение во вложенном объекте (или undefined). */
@@ -257,7 +314,7 @@ export function applyOverrides(overrides = {}, defaults = contentDefaults) {
 
     const value = rawValue === null || rawValue === undefined ? '' : String(rawValue)
     if (!value && KEEP_DEFAULT_WHEN_EMPTY.has(key)) continue
-    if (key === 'hero.bgPosition') {
+    if (BG_POSITION_KEYS.has(key)) {
       setByPath(result, key, normalizeBgPosition(value))
       continue
     }

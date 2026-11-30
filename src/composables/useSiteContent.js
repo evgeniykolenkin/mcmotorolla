@@ -3,7 +3,7 @@ import { applyOverrides, defaultFor } from '../config/content'
 import { settingsRepository } from '../services/settingsRepository'
 
 /**
- * Тексты шапки и главной секции + картинки (аватар, фон).
+ * Тексты шапки и hero каталогов + картинки (аватар, фоны).
  *
  * Дефолты живут в src/config/content.js, правки — в public.site_settings.
  * Пока настройки не загрузились или база недоступна, показываются дефолты,

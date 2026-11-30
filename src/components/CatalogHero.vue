@@ -8,43 +8,72 @@ import ImageEditDialog from './ImageEditDialog.vue'
 import HeroButtonDialog from './HeroButtonDialog.vue'
 import { useAuth } from '../composables/useAuth'
 import { useSiteContent } from '../composables/useSiteContent'
-import { buttonAppearance, normalizeUrl } from '../config/content'
+import {
+  HERO_BUTTONS_CONTENT_KEY,
+  buttonAppearance,
+  normalizeUrl
+} from '../config/content'
+
+const props = defineProps({
+  catalog: { type: Object, required: true }
+})
 
 const toast = useToast()
 const { isOwner } = useAuth()
 const { content, ensureLoaded, pending: contentPending } = useSiteContent()
 
+const heroKey = computed(() => props.catalog.heroContentKey || 'hero')
+const hero = computed(() => content.value[heroKey.value] ?? {})
+// Кнопки общие для всех страниц: читаем их из hero.*, а не из ключа страницы.
+const buttonsKey = HERO_BUTTONS_CONTENT_KEY
+const buttonContent = computed(() => content.value[buttonsKey] ?? {})
+const pageName = computed(() => props.catalog.labels?.catalogTitle ?? props.catalog.key)
+const isHome = computed(() => props.catalog.key === 'games')
+const heroTitleLabel = computed(() =>
+  isHome.value ? 'Заголовок главной' : `Заголовок страницы «${pageName.value}»`
+)
+const heroSubtitleLabel = computed(() =>
+  isHome.value ? 'Подзаголовок главной' : `Подзаголовок страницы «${pageName.value}»`
+)
+const bgDialogTitle = computed(() =>
+  isHome.value ? 'Фон главной секции' : `Фон страницы «${pageName.value}»`
+)
+const bgButtonLabel = computed(() =>
+  isHome.value ? 'Изменить фон секции' : `Изменить фон страницы «${pageName.value}»`
+)
+
 const bgVisible = ref(false)
-const heroBg = computed(() => content.value.hero.bgUrl)
+const heroBg = computed(() => hero.value.bgUrl)
 const heroBgReady = ref(false)
-const heroPosition = computed(() => content.value.hero.bgPosition)
+const heroPosition = computed(() => hero.value.bgPosition)
 
 /**
- * Кнопки главной: две первые (primary/secondary) и добавленные владельцем.
+ * Кнопки hero: две первые (primary/secondary) и добавленные владельцем.
  * Для владельца все кнопки равны: любую можно изменить или удалить.
  */
 const heroButtons = computed(() => {
-  const hero = content.value.hero
+  const data = buttonContent.value
   const list = [
     {
       kind: 'primary',
       index: -1,
-      label: hero.primaryLabel,
-      url: normalizeUrl(hero.primaryUrl),
-      icon: hero.primaryIcon,
-      color: hero.primaryColor
+      label: data.primaryLabel,
+      url: normalizeUrl(data.primaryUrl),
+      icon: data.primaryIcon,
+      color: data.primaryColor
     },
     {
       kind: 'secondary',
       index: -1,
-      label: hero.secondaryLabel,
-      url: normalizeUrl(hero.secondaryUrl),
-      icon: hero.secondaryIcon,
-      color: hero.secondaryColor
+      label: data.secondaryLabel,
+      url: normalizeUrl(data.secondaryUrl),
+      icon: data.secondaryIcon,
+      color: data.secondaryColor
     }
   ]
 
-  hero.extraButtons.forEach((button, index) => {
+  const extra = Array.isArray(data.extraButtons) ? data.extraButtons : []
+  extra.forEach((button, index) => {
     list.push({ kind: 'extra', index, ...button })
   })
 
@@ -126,15 +155,15 @@ function onButtonRemoved(label) {
         <EditableText
           tag="h1"
           class="hero__title"
-          model-key="hero.title"
-          label="Заголовок главной"
+          :model-key="`${heroKey}.title`"
+          :label="heroTitleLabel"
           :maxlength="80"
         />
         <EditableText
           tag="p"
           class="hero__subtitle"
-          model-key="hero.subtitle"
-          label="Подзаголовок главной"
+          :model-key="`${heroKey}.subtitle`"
+          :label="heroSubtitleLabel"
           multiline
           :maxlength="280"
         />
@@ -185,8 +214,8 @@ function onButtonRemoved(label) {
       v-if="isOwner"
       type="button"
       class="hero__bg-edit"
-      aria-label="Изменить фон секции"
-      v-tooltip.top="'Изменить фон секции'"
+      :aria-label="bgButtonLabel"
+      v-tooltip.top="bgButtonLabel"
       @click="bgVisible = true"
     >
       <i class="pi pi-image" />
@@ -197,9 +226,9 @@ function onButtonRemoved(label) {
   <ImageEditDialog
     v-if="isOwner"
     v-model="bgVisible"
-    model-key="hero.bgUrl"
-    position-key="hero.bgPosition"
-    title="Фон главной секции"
+    :model-key="`${heroKey}.bgUrl`"
+    :position-key="`${heroKey}.bgPosition`"
+    :title="bgDialogTitle"
     hint="Одно горизонтальное фото (лучше от 1920×1080). Сжимается в браузере до 1920 px в WebP, сверху фиксированный затемняющий слой — текст остаётся читаемым. Положение меняет, какая часть фото попадёт в кадр."
     folder="hero"
     :max-width="1920"
@@ -210,6 +239,7 @@ function onButtonRemoved(label) {
   <HeroButtonDialog
     v-if="isOwner"
     v-model="buttonDialog"
+    :content-key="buttonsKey"
     :kind="editingKind"
     :index="editingIndex"
     :button="editingButton"

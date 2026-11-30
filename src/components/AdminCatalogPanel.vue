@@ -1,136 +1,143 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { useConfirm } from 'primevue/useconfirm'
-import { useToast } from 'primevue/usetoast'
-import Button from 'primevue/button'
-import DataTable from 'primevue/datatable'
-import Column from 'primevue/column'
-import Tag from 'primevue/tag'
-import Message from 'primevue/message'
-import CatalogFormDialog from './CatalogFormDialog.vue'
-import RatingBadge from './RatingBadge.vue'
-import StatusBadge from './StatusBadge.vue'
-import EmptyState from './EmptyState.vue'
-import { getCatalog } from '../config/catalogs'
-import { useCatalog } from '../composables/useCatalog'
-import { useAuth } from '../composables/useAuth'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { useConfirm } from "primevue/useconfirm";
+import { useToast } from "primevue/usetoast";
+import Button from "primevue/button";
+import DataTable from "primevue/datatable";
+import Column from "primevue/column";
+import Tag from "primevue/tag";
+import Message from "primevue/message";
+import CatalogFormDialog from "./CatalogFormDialog.vue";
+import RatingBadge from "./RatingBadge.vue";
+import StatusBadge from "./StatusBadge.vue";
+import EmptyState from "./EmptyState.vue";
+import { getCatalog } from "../config/catalogs";
+import { useCatalog } from "../composables/useCatalog";
+import { useAuth } from "../composables/useAuth";
 
 const props = defineProps({
-  catalogKey: { type: String, required: true }
-})
+  catalogKey: { type: String, required: true },
+});
 
-const route = useRoute()
-const router = useRouter()
-const confirm = useConfirm()
-const toast = useToast()
+const route = useRoute();
+const router = useRouter();
+const confirm = useConfirm();
+const toast = useToast();
 
-const catalog = getCatalog(props.catalogKey)
-const { allItems, loading, error, stats, ensureLoaded, refresh, remove } = useCatalog(catalog)
-const { isOwner } = useAuth()
+const catalog = getCatalog(props.catalogKey);
+const { allItems, loading, error, stats, ensureLoaded, refresh, remove } =
+  useCatalog(catalog);
+const { isOwner } = useAuth();
 
-const formVisible = ref(false)
-const editing = ref(null)
+const formVisible = ref(false);
+const editing = ref(null);
 
-const tableWrap = ref(null)
-const tableScrollable = ref(false)
-const tableDragging = ref(false)
+const tableWrap = ref(null);
+const tableScrollable = ref(false);
+const tableDragging = ref(false);
 
-const DRAG_THRESHOLD_PX = 5
+const DRAG_THRESHOLD_PX = 5;
 
-let tableResizeObserver = null
-let dragPointerId = null
-let dragContainer = null
-let dragStartX = 0
-let dragStartY = 0
-let dragStartScrollLeft = 0
-let dragMoved = false
-let suppressClick = false
+let tableResizeObserver = null;
+let dragPointerId = null;
+let dragContainer = null;
+let dragStartX = 0;
+let dragStartY = 0;
+let dragStartScrollLeft = 0;
+let dragMoved = false;
+let suppressClick = false;
 
 const draftCount = computed(
-  () => allItems.value.filter((item) => !item.published).length
-)
+  () => allItems.value.filter((item) => !item.published).length,
+);
 
 const confirmAction = {
-  rejectProps: { label: 'Отмена', severity: 'secondary', outlined: true }
-}
+  rejectProps: { label: "Отмена", severity: "secondary", outlined: true },
+};
 
-onMounted(ensureLoaded)
+onMounted(ensureLoaded);
 
 watch(
   () => [isOwner.value, route.query.create],
   ([owner, create]) => {
-    if (owner && create === '1') {
-      openCreate()
-      const query = { ...route.query }
-      delete query.create
-      query.tab = catalog.admin.tab
-      router.replace({ name: 'admin', query })
+    if (owner && create === "1") {
+      openCreate();
+      const query = { ...route.query };
+      delete query.create;
+      query.tab = catalog.admin.tab;
+      router.replace({ name: "admin", query });
     }
   },
-  { immediate: true }
-)
+  { immediate: true },
+);
 
 watch(
   tableWrap,
   async (wrapper) => {
-    tableResizeObserver?.disconnect()
-    tableResizeObserver = null
-    tableScrollable.value = false
+    tableResizeObserver?.disconnect();
+    tableResizeObserver = null;
+    tableScrollable.value = false;
 
-    if (!wrapper) return
+    if (!wrapper) return;
 
-    await nextTick()
-    if (tableWrap.value !== wrapper) return
+    await nextTick();
+    if (tableWrap.value !== wrapper) return;
 
-    const container = wrapper.querySelector('.p-datatable-table-container')
-    if (!(container instanceof HTMLElement)) return
+    const container = wrapper.querySelector(".p-datatable-table-container");
+    if (!(container instanceof HTMLElement)) return;
 
     const updateScrollable = () => {
-      tableScrollable.value =
-        container.scrollWidth > container.clientWidth + 1
-    }
+      tableScrollable.value = container.scrollWidth > container.clientWidth + 1;
+    };
 
-    updateScrollable()
+    updateScrollable();
 
-    if (typeof ResizeObserver === 'undefined') return
+    if (typeof ResizeObserver === "undefined") return;
 
-    tableResizeObserver = new ResizeObserver(updateScrollable)
-    tableResizeObserver.observe(container)
+    tableResizeObserver = new ResizeObserver(updateScrollable);
+    tableResizeObserver.observe(container);
 
-    const table = container.querySelector('.p-datatable-table')
-    if (table) tableResizeObserver.observe(table)
+    const table = container.querySelector(".p-datatable-table");
+    if (table) tableResizeObserver.observe(table);
   },
-  { flush: 'post' }
-)
+  { flush: "post" },
+);
 
 onBeforeUnmount(() => {
-  tableResizeObserver?.disconnect()
-  tableResizeObserver = null
-})
+  tableResizeObserver?.disconnect();
+  tableResizeObserver = null;
+});
 
 function openCreate() {
-  editing.value = null
-  formVisible.value = true
+  editing.value = null;
+  formVisible.value = true;
 }
 
 function openEdit(item) {
-  editing.value = item
-  formVisible.value = true
+  editing.value = item;
+  formVisible.value = true;
 }
 
 function onRowClick({ data }) {
-  if (!data?.slug) return
-  router.push({ name: catalog.routes.detail, params: { slug: data.slug } })
+  if (!data?.slug) return;
+  router.push({ name: catalog.routes.detail, params: { slug: data.slug } });
 }
 
 function onSaved(saved, wasEdit) {
   toast.add({
-    severity: 'success',
+    severity: "success",
     summary: wasEdit ? catalog.form.savedEdit : catalog.form.savedCreate,
     detail: saved.title,
-    life: 2600
-  })
+    life: 2600,
+  });
 }
 
 function askDelete(item) {
@@ -138,27 +145,27 @@ function askDelete(item) {
     ...confirmAction,
     header: catalog.form.deleteHeader,
     message: catalog.form.deleteMessage(item.title),
-    icon: 'pi pi-exclamation-triangle',
-    acceptProps: { label: 'Удалить', severity: 'danger' },
+    icon: "pi pi-exclamation-triangle",
+    acceptProps: { label: "Удалить", severity: "danger" },
     accept: async () => {
-      await remove(item.id)
+      await remove(item.id);
       toast.add({
-        severity: 'success',
+        severity: "success",
         summary: catalog.form.deleted,
         detail: item.title,
-        life: 2600
-      })
-    }
-  })
+        life: 2600,
+      });
+    },
+  });
 }
 
 function findTableScrollContainer(target) {
-  if (!(target instanceof Element)) return null
+  if (!(target instanceof Element)) return null;
 
-  const table = target.closest('.p-datatable-table')
-  const container = table?.closest('.p-datatable-table-container')
+  const table = target.closest(".p-datatable-table");
+  const container = table?.closest(".p-datatable-table-container");
 
-  return container instanceof HTMLElement ? container : null
+  return container instanceof HTMLElement ? container : null;
 }
 
 function resetTableDrag() {
@@ -166,92 +173,88 @@ function resetTableDrag() {
     dragPointerId !== null &&
     tableWrap.value?.hasPointerCapture?.(dragPointerId)
   ) {
-    tableWrap.value.releasePointerCapture(dragPointerId)
+    tableWrap.value.releasePointerCapture(dragPointerId);
   }
 
-  dragPointerId = null
-  dragContainer = null
-  dragMoved = false
-  tableDragging.value = false
+  dragPointerId = null;
+  dragContainer = null;
+  dragMoved = false;
+  tableDragging.value = false;
 }
 
 function onTablePointerDown(event) {
-  if (event.pointerType !== 'mouse' || event.button !== 0) return
+  if (event.pointerType !== "mouse" || event.button !== 0) return;
 
-  suppressClick = false
+  suppressClick = false;
 
-  const container = findTableScrollContainer(event.target)
-  if (!container) return
-  if (container.scrollWidth <= container.clientWidth + 1) return
+  const container = findTableScrollContainer(event.target);
+  if (!container) return;
+  if (container.scrollWidth <= container.clientWidth + 1) return;
 
-  dragPointerId = event.pointerId
-  dragContainer = container
-  dragStartX = event.clientX
-  dragStartY = event.clientY
-  dragStartScrollLeft = container.scrollLeft
-  dragMoved = false
+  dragPointerId = event.pointerId;
+  dragContainer = container;
+  dragStartX = event.clientX;
+  dragStartY = event.clientY;
+  dragStartScrollLeft = container.scrollLeft;
+  dragMoved = false;
 }
 
 function onTablePointerMove(event) {
-  if (dragPointerId !== event.pointerId || !dragContainer) return
+  if (dragPointerId !== event.pointerId || !dragContainer) return;
 
   if ((event.buttons & 1) === 0) {
-    resetTableDrag()
-    return
+    resetTableDrag();
+    return;
   }
 
-  const dx = event.clientX - dragStartX
-  const dy = event.clientY - dragStartY
+  const dx = event.clientX - dragStartX;
+  const dy = event.clientY - dragStartY;
 
   if (!dragMoved) {
-    if (
-      Math.abs(dx) < DRAG_THRESHOLD_PX ||
-      Math.abs(dx) <= Math.abs(dy)
-    ) {
-      return
+    if (Math.abs(dx) < DRAG_THRESHOLD_PX || Math.abs(dx) <= Math.abs(dy)) {
+      return;
     }
 
-    dragMoved = true
-    tableDragging.value = true
-    window.getSelection()?.removeAllRanges()
-    tableWrap.value?.setPointerCapture?.(dragPointerId)
+    dragMoved = true;
+    tableDragging.value = true;
+    window.getSelection()?.removeAllRanges();
+    tableWrap.value?.setPointerCapture?.(dragPointerId);
   }
 
-  event.preventDefault()
+  event.preventDefault();
 
-  const maxScrollLeft = dragContainer.scrollWidth - dragContainer.clientWidth
+  const maxScrollLeft = dragContainer.scrollWidth - dragContainer.clientWidth;
   dragContainer.scrollLeft = Math.min(
     maxScrollLeft,
-    Math.max(0, dragStartScrollLeft - dx)
-  )
+    Math.max(0, dragStartScrollLeft - dx),
+  );
 }
 
 function onTablePointerUp(event) {
-  if (dragPointerId !== event.pointerId) return
-  if (dragMoved) suppressClick = true
-  resetTableDrag()
+  if (dragPointerId !== event.pointerId) return;
+  if (dragMoved) suppressClick = true;
+  resetTableDrag();
 }
 
 function onTablePointerCancel(event) {
-  if (dragPointerId !== event.pointerId) return
-  resetTableDrag()
+  if (dragPointerId !== event.pointerId) return;
+  resetTableDrag();
 }
 
 function onTableClickCapture(event) {
-  if (!suppressClick) return
+  if (!suppressClick) return;
 
-  suppressClick = false
-  event.preventDefault()
-  event.stopPropagation()
+  suppressClick = false;
+  event.preventDefault();
+  event.stopPropagation();
 }
 
 function onTableDragStart(event) {
-  if (dragPointerId !== null) event.preventDefault()
+  if (dragPointerId !== null) event.preventDefault();
 }
 
-defineExpose({ openCreate })
+defineExpose({ openCreate });
 </script>
-
 
 <template>
   <div :id="`admin-panel-${catalog.key}`" role="tabpanel" class="admin-panel">
@@ -271,7 +274,9 @@ defineExpose({ openCreate })
       </div>
       <div class="mini-stat surface">
         <span class="mini-stat__value">{{ draftCount }}</span>
-        <span class="mini-stat__label muted">черновиков</span>
+        <span class="mini-stat__label muted"
+          >черновики (их видишь только ты)</span
+        >
       </div>
     </div>
 
@@ -281,7 +286,7 @@ defineExpose({ openCreate })
       class="admin-table-scroll"
       :class="{
         'is-scrollable': tableScrollable,
-        'is-dragging': tableDragging
+        'is-dragging': tableDragging,
       }"
       @pointerdown="onTablePointerDown"
       @pointermove="onTablePointerMove"
@@ -303,7 +308,10 @@ defineExpose({ openCreate })
           <template #body="{ data }">
             <div class="cell-item">
               <RouterLink
-                :to="{ name: catalog.routes.detail, params: { slug: data.slug } }"
+                :to="{
+                  name: catalog.routes.detail,
+                  params: { slug: data.slug },
+                }"
                 class="cell-item__title"
               >
                 {{ data.title }}
@@ -326,7 +334,11 @@ defineExpose({ openCreate })
           <template #body="{ data }">
             <div class="cell-date">
               <span :class="{ muted: !data.finishedAt }">
-                {{ data.finishedAt ? catalog.date.format(data.finishedAt) : catalog.date.unknown }}
+                {{
+                  data.finishedAt
+                    ? catalog.date.format(data.finishedAt)
+                    : catalog.date.unknown
+                }}
               </span>
               <span v-if="data.duration" class="muted">
                 {{ catalog.duration.format(data.duration) }}
@@ -348,7 +360,11 @@ defineExpose({ openCreate })
 
         <Column header="Публикация" style="width: 140px">
           <template #body="{ data }">
-            <Tag v-if="data.published" value="Опубликовано" severity="success" />
+            <Tag
+              v-if="data.published"
+              value="Опубликовано"
+              severity="success"
+            />
             <Tag v-else value="Черновик" severity="warn" />
           </template>
         </Column>
@@ -390,7 +406,11 @@ defineExpose({ openCreate })
       :title="catalog.admin.emptyTitle"
       :text="catalog.admin.emptyText"
     >
-      <Button :label="catalog.admin.addLabel" icon="pi pi-plus" @click="openCreate" />
+      <Button
+        :label="catalog.admin.addLabel"
+        icon="pi pi-plus"
+        @click="openCreate"
+      />
     </EmptyState>
 
     <CatalogFormDialog
@@ -404,4 +424,3 @@ defineExpose({ openCreate })
 </template>
 
 <style scoped src="../styles/admin-catalog.css"></style>
-

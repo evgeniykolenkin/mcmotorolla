@@ -106,14 +106,6 @@ async function doSignOut() {
           и не видны посетителям. Задайте VITE_SUPABASE_URL и
           VITE_SUPABASE_ANON_KEY, чтобы включить Supabase.
         </Message>
-        <Message
-          v-else
-          severity="success"
-          :closable="false"
-          class="admin-message"
-        >
-          Черновики видишь только ты.
-        </Message>
 
         <AdminCatalogTabs :active="activeTab" @select="selectTab" />
 
@@ -140,9 +132,6 @@ async function doSignOut() {
 </template>
 
 <style scoped>
-.admin-message {
-  width: fit-content;
-}
 .admin-head {
   display: flex;
   justify-content: space-between;

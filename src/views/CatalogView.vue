@@ -5,7 +5,7 @@ import Button from 'primevue/button'
 import Message from 'primevue/message'
 import Skeleton from 'primevue/skeleton'
 import SelectButton from 'primevue/selectbutton'
-import GamesHero from '../components/GamesHero.vue'
+import CatalogHero from '../components/CatalogHero.vue'
 import CatalogStats from '../components/CatalogStats.vue'
 import CatalogToolbar from '../components/CatalogToolbar.vue'
 import CatalogCard from '../components/CatalogCard.vue'
@@ -34,7 +34,6 @@ const {
 } = useCatalog(catalog)
 
 const { isOwner } = useAuth()
-const isGames = computed(() => catalog.key === 'games')
 
 const VIEW_STORAGE_KEY = `mcmotorolla.${catalog.key}-view.v1`
 const viewOptions = [
@@ -83,17 +82,7 @@ function openCreate() {
 <template>
   <div class="page">
     <div class="container stack">
-      <GamesHero v-if="isGames" />
-
-      <section v-else class="catalog-intro surface">
-        <div class="catalog-intro__icon">
-          <i :class="catalog.hero.icon" />
-        </div>
-        <div>
-          <h1 class="catalog-intro__title">{{ catalog.hero.title }}</h1>
-          <p class="catalog-intro__subtitle muted">{{ catalog.hero.subtitle }}</p>
-        </div>
-      </section>
+      <CatalogHero :catalog="catalog" />
 
       <CatalogStats :catalog="catalog" />
 
@@ -192,44 +181,6 @@ function openCreate() {
 </template>
 
 <style scoped>
-.catalog-intro {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  overflow: hidden;
-  padding: 32px 36px;
-  border-radius: calc(var(--app-radius) + 6px);
-  background:
-    radial-gradient(circle at 88% 12%, color-mix(in srgb, var(--app-accent) 32%, transparent), transparent 55%),
-    radial-gradient(circle at 8% 92%, color-mix(in srgb, var(--app-accent-2) 18%, transparent), transparent 52%),
-    var(--app-surface);
-}
-
-.catalog-intro__icon {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 62px;
-  height: 62px;
-  border-radius: 20px;
-  background: var(--app-accent-soft);
-  color: var(--app-accent);
-  font-size: 1.55rem;
-}
-
-.catalog-intro__title {
-  font-size: clamp(1.7rem, 3.4vw, 2.5rem);
-  font-weight: 800;
-  line-height: 1.12;
-}
-
-.catalog-intro__subtitle {
-  max-width: 64ch;
-  margin-top: 6px;
-  font-size: 0.96rem;
-}
-
 .results-head {
   display: flex;
   align-items: center;
@@ -351,18 +302,6 @@ function openCreate() {
 
 
 @media (max-width: 640px) {
-  .catalog-intro {
-    align-items: flex-start;
-    padding: 24px 20px;
-  }
-
-  .catalog-intro__icon {
-    width: 48px;
-    height: 48px;
-    border-radius: 15px;
-    font-size: 1.2rem;
-  }
-
   .view-toggle :deep(.p-togglebutton),
   .view-toggle :deep(.p-togglebutton:first-child),
   .view-toggle :deep(.p-togglebutton:last-child) {
