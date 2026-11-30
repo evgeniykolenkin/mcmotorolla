@@ -14,6 +14,7 @@ import RatingBadge from "../components/RatingBadge.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import ScrollTopButton from "../components/ScrollTopButton.vue";
 import EmptyState from "../components/EmptyState.vue";
+import ThemeMenu from "../components/ThemeMenu.vue";
 import { useAuth } from "../composables/useAuth";
 import { useGames } from "../composables/useGames";
 import { formatCompletionDate, formatHours } from "../utils/format";
@@ -277,6 +278,7 @@ function onTableDragStart(event) {
         </div>
 
         <div v-if="isOwner" class="admin-head__actions">
+          <ThemeMenu />
           <Button label="Добавить игру" icon="pi pi-plus" @click="openCreate" />
           <Button
             label="Выйти"

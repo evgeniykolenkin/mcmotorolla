@@ -1,7 +1,5 @@
 import { createApp } from 'vue'
 import PrimeVue from 'primevue/config'
-import Aura from '@primevue/themes/aura'
-import { definePreset } from '@primevue/themes'
 import ToastService from 'primevue/toastservice'
 import ConfirmationService from 'primevue/confirmationservice'
 import Tooltip from 'primevue/tooltip'
@@ -15,27 +13,19 @@ import router from './router'
 import { applyInitialTheme } from './composables/useTheme'
 import { initAuth } from './composables/useAuth'
 import { useSiteContent } from './composables/useSiteContent'
-
-/** Фиолетовый акцент в духе Twitch поверх пресета Aura. */
-const AppPreset = definePreset(Aura, {
-  semantic: {
-    primary: {
-      50: '#f6f2ff',
-      100: '#ebe1ff',
-      200: '#d6c2ff',
-      300: '#b794ff',
-      400: '#9d67ff',
-      500: '#9146ff',
-      600: '#7b2ff0',
-      700: '#6821d1',
-      800: '#541ba8',
-      900: '#421586',
-      950: '#2a0c5c'
-    }
-  }
-})
+import {
+  applyThemeDom,
+  getInitialThemeId,
+  initSiteTheme
+} from './composables/useSiteTheme'
+import { buildPrimePreset } from './theme/presets'
 
 applyInitialTheme()
+
+// До загрузки site_settings красим сайт в тему из кэша: без мигания фиолетовым
+const initialThemeId = getInitialThemeId()
+applyThemeDom(initialThemeId)
+const AppPreset = buildPrimePreset(initialThemeId)
 
 /**
  * Сначала восстанавливаем сессию Supabase (если он настроен), потом монтируем
@@ -47,7 +37,9 @@ async function bootstrap() {
   // Тексты шапки и главной грузим в фоне: дефолты из config/content.js видны сразу
   useSiteContent().ensureLoaded()
 
-  createApp(App)
+  const app = createApp(App)
+
+  app
     .use(router)
     .use(PrimeVue, {
       theme: {
@@ -63,7 +55,11 @@ async function bootstrap() {
     .use(ToastService)
     .use(ConfirmationService)
     .directive('tooltip', Tooltip)
-    .mount('#app')
+
+  // После установки PrimeVue можно менять preset без перезагрузки страницы
+  initSiteTheme()
+
+  app.mount('#app')
 }
 
 bootstrap()

@@ -135,7 +135,7 @@ const addedLabel = computed(() => formatAddedDateLabel(props.game.createdAt))
 .game-card:hover {
   transform: translateY(-4px);
   border-color: color-mix(in srgb, var(--app-accent) 45%, transparent);
-  box-shadow: 0 22px 44px -30px rgba(145, 70, 255, 0.75);
+  box-shadow: 0 22px 44px -30px color-mix(in srgb, var(--app-accent) 75%, transparent);
 }
 
 .game-card__cover {
@@ -248,7 +248,7 @@ const addedLabel = computed(() => formatAddedDateLabel(props.game.createdAt))
   transform: none;
   border-color: color-mix(in srgb, var(--app-accent) 40%, transparent);
   background: color-mix(in srgb, var(--app-accent) 3%, var(--app-surface));
-  box-shadow: 0 18px 36px -30px rgba(145, 70, 255, 0.65);
+  box-shadow: 0 18px 36px -30px color-mix(in srgb, var(--app-accent) 65%, transparent);
 }
 
 .game-row__cover {

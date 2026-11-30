@@ -4,15 +4,22 @@
 ------------------------------------------------------------------- */
 
 :root {
-  --app-bg: #f5f4fa;
-  --app-bg-soft: #ffffff;
-  --app-surface: #ffffff;
-  --app-surface-2: #f0eef8;
-  --app-border: rgba(24, 16, 48, 0.1);
+  /* Светлый и тёмный оттенки акцента: JS подставляет их из выбранной темы */
+  --app-accent-light: #8238f5;
+  --app-accent-dark: #a970ff;
+  --app-accent-2-light: #25c8ff;
+  --app-accent-2-dark: #25c8ff;
+  --app-accent: var(--app-accent-light);
+  --app-accent-2: var(--app-accent-2-light);
+
+  --app-bg: color-mix(in srgb, var(--app-accent) 4%, #f5f4fa);
+  --app-bg-soft: color-mix(in srgb, var(--app-accent) 2%, #ffffff);
+  --app-surface: color-mix(in srgb, var(--app-accent) 2%, #ffffff);
+  --app-surface-2: color-mix(in srgb, var(--app-accent) 7%, #f0eef8);
+  --app-border: color-mix(in srgb, var(--app-accent) 8%, rgba(24, 16, 48, 0.06));
   --app-text: #1b1526;
   --app-text-muted: #665e78;
-  --app-accent: #9146ff;
-  --app-accent-soft: rgba(145, 70, 255, 0.12);
+  --app-accent-soft: color-mix(in srgb, var(--app-accent) 12%, transparent);
   --app-radius: 18px;
   --app-shadow: 0 18px 40px -28px rgba(30, 12, 70, 0.45);
   /* Единая высота инпутов, селектов и кнопок в одну линию */
@@ -31,14 +38,17 @@
 }
 
 html.p-dark {
-  --app-bg: #12121a;
-  --app-bg-soft: #18181f;
-  --app-surface: #1c1c25;
-  --app-surface-2: #23232f;
-  --app-border: rgba(255, 255, 255, 0.09);
+  --app-accent: var(--app-accent-dark);
+  --app-accent-2: var(--app-accent-2-dark);
+
+  --app-bg: color-mix(in srgb, var(--app-accent) 6%, #12121a);
+  --app-bg-soft: color-mix(in srgb, var(--app-accent) 3%, #18181f);
+  --app-surface: color-mix(in srgb, var(--app-accent) 4%, #1c1c25);
+  --app-surface-2: color-mix(in srgb, var(--app-accent) 8%, #23232f);
+  --app-border: color-mix(in srgb, var(--app-accent) 8%, rgba(255, 255, 255, 0.06));
   --app-text: #eeeaf7;
   --app-text-muted: #9d96b0;
-  --app-accent-soft: rgba(145, 70, 255, 0.18);
+  --app-accent-soft: color-mix(in srgb, var(--app-accent) 18%, transparent);
   --app-shadow: 0 18px 40px -28px rgba(0, 0, 0, 0.85);
 
   color-scheme: dark;
@@ -213,9 +223,9 @@ body.p-overflow-hidden {
   position: relative;
   overflow: hidden;
   background:
-    radial-gradient(circle at 20% 18%, rgba(145, 70, 255, 0.85), transparent 58%),
-    radial-gradient(circle at 82% 82%, rgba(37, 200, 255, 0.55), transparent 55%),
-    #2a2140;
+    radial-gradient(circle at 20% 18%, color-mix(in srgb, var(--app-accent) 85%, transparent), transparent 58%),
+    radial-gradient(circle at 82% 82%, color-mix(in srgb, var(--app-accent-2) 55%, transparent), transparent 55%),
+    color-mix(in srgb, var(--app-accent) 12%, #1a1420);
   color: #fff;
   font-weight: 800;
   letter-spacing: 0.04em;

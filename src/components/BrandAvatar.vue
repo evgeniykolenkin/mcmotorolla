@@ -33,12 +33,12 @@ defineProps({
   height: var(--avatar-size, 40px);
   overflow: hidden;
   border-radius: calc(var(--avatar-size, 40px) * 0.32);
-  background: linear-gradient(135deg, #9146ff, #25c8ff);
+  background: linear-gradient(135deg, var(--app-accent), var(--app-accent-2));
   color: #fff;
   font-weight: 800;
   font-size: calc(var(--avatar-size, 40px) * 0.3);
   letter-spacing: 0.04em;
-  box-shadow: 0 8px 20px -12px rgba(145, 70, 255, 0.9);
+  box-shadow: 0 8px 20px -12px color-mix(in srgb, var(--app-accent) 90%, transparent);
 }
 
 /* Скелетон: размер приходит инлайном от Skeleton, от аватара нужно только «не сжиматься» */

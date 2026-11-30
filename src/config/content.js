@@ -33,6 +33,10 @@ export const contentDefaults = {
   },
   footer: {
     text: `${site.nickname} · дневник пройденных игр`
+  },
+  appearance: {
+    // Цветовой пресет сайта: id из src/config/themes.js
+    theme: 'purple'
   }
 }
 
@@ -55,12 +59,12 @@ export const BUTTON_ICONS = [
 ]
 
 /**
- * Цвета кнопок hero. accent — фирменный фиолетовый без явного severity,
+ * Цвета кнопок hero. accent — акцент текущей темы без явного severity,
  * outline — прозрачная кнопка с рамкой (прежний вид добавленных кнопок),
  * остальные значения совпадают с severity PrimeVue.
  */
 export const BUTTON_COLORS = [
-  { label: 'Фиолетовый', value: 'accent', swatch: '#9146ff' },
+  { label: 'Акцентный', value: 'accent', swatch: 'var(--app-accent)' },
   { label: 'Синий', value: 'info', swatch: '#0ea5e9' },
   { label: 'Зелёный', value: 'success', swatch: '#22c55e' },
   { label: 'Оранжевый', value: 'warn', swatch: '#f97316' },
@@ -119,7 +123,7 @@ export function normalizeButtonColor(value, fallback = 'accent') {
 
 /**
  * Настройки PrimeVue Button для цвета hero-кнопки.
- * accent — фирменный фиолетовый (severity не задаём), outline — прозрачная.
+ * accent — акцент текущей темы (severity не задаём), outline — прозрачная.
  */
 export function buttonAppearance(value) {
   const color = normalizeButtonColor(value)

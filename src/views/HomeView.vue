@@ -393,8 +393,8 @@ function onButtonRemoved(label) {
   border-radius: calc(var(--app-radius) + 6px);
   border: 1px solid var(--app-border);
   background:
-    radial-gradient(circle at 88% 12%, rgba(145, 70, 255, 0.38), transparent 55%),
-    radial-gradient(circle at 8% 92%, rgba(37, 200, 255, 0.2), transparent 52%),
+    radial-gradient(circle at 88% 12%, color-mix(in srgb, var(--app-accent) 38%, transparent), transparent 55%),
+    radial-gradient(circle at 8% 92%, color-mix(in srgb, var(--app-accent-2) 20%, transparent), transparent 52%),
     var(--app-surface);
   box-shadow: var(--app-shadow);
 }

@@ -72,7 +72,7 @@ function colorLabel(color) {
 }
 
 function colorSwatch(color) {
-  return BUTTON_COLORS.find((option) => option.value === color)?.swatch ?? '#9146ff'
+  return BUTTON_COLORS.find((option) => option.value === color)?.swatch ?? 'var(--app-accent)'
 }
 
 function loadDraft() {
