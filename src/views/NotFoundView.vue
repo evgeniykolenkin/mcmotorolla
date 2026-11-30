@@ -14,7 +14,7 @@ const router = useRouter()
         title="Страница не найдена"
         text="Такой адрес не существует. Возможно, ссылка устарела."
       >
-        <Button label="На главную" icon="pi pi-home" @click="router.push({ name: 'home' })" />
+        <Button label="На главную" icon="pi pi-home" @click="router.push({ name: 'games' })" />
       </EmptyState>
     </div>
   </div>

@@ -9,35 +9,33 @@ import { site } from '../config/site'
 import { useAuth } from '../composables/useAuth'
 import { useTheme } from '../composables/useTheme'
 import { useSiteContent } from '../composables/useSiteContent'
-import { useMoviesAvailability } from '../composables/useMoviesAvailability'
 
 const router = useRouter()
 const route = useRoute()
 const { isOwner } = useAuth()
 const { isDark, toggleTheme } = useTheme()
 const { content, ensureLoaded, pending } = useSiteContent()
-const { available: moviesAvailable } = useMoviesAvailability()
 
 // Дефолты видны сразу, сохранённые тексты подставятся после ответа базы
 ensureLoaded()
 
-// Пункт «Фильмы» включается сам, когда в базе появится таблица movies
-// (supabase/0006_movies.sql). До этого он виден как «скоро».
+// Публичный раздел фильмов пока в тёмном запуске: из шапки в него не перейти
+// даже владельцу. Фильмы создаются и проверяются через /admin?tab=movies.
 const primaryNav = computed(() => [
   {
     key: 'games',
     label: 'Игры',
     icon: 'pi pi-desktop',
-    to: { name: 'home' },
-    activeFor: ['home', 'game']
+    to: { name: 'games' },
+    activeFor: ['games', 'game']
   },
   {
     key: 'movies',
     label: 'Фильмы',
     icon: 'pi pi-video',
-    to: moviesAvailable.value ? { name: 'movies' } : null,
+    to: null,
     activeFor: ['movies', 'movie'],
-    soon: !moviesAvailable.value
+    soon: true
   }
 ])
 
@@ -122,7 +120,7 @@ onBeforeUnmount(() => {
   <header class="app-header">
     <div class="container header-inner">
       <div class="brand-wrap">
-        <RouterLink :to="{ name: 'home' }" class="brand" aria-label="На главную">
+        <RouterLink :to="{ name: 'games' }" class="brand" aria-label="На главную">
           <BrandAvatar :src="content.brand.avatarUrl" :alt="site.nickname" :loading="pending" />
           <span class="brand__name">{{ site.nickname }}</span>
         </RouterLink>

@@ -21,8 +21,8 @@ onMounted(ensureMoviesAvailability)
       <template v-if="checked">
         <EmptyState
           icon="pi pi-video"
-          title="Фильмы скоро"
-          text="Раздел включится, когда в базе появится таблица movies. Для этого нужно применить supabase/0006_movies.sql."
+          title="Раздел фильмов недоступен"
+          text="Проверьте, что в Supabase применена миграция supabase/0006_movies.sql."
         />
       </template>
       <Skeleton v-else height="220px" border-radius="18px" />

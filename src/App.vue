@@ -1,5 +1,6 @@
 <script setup>
 import { watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Toast from 'primevue/toast'
 import ConfirmDialog from 'primevue/confirmdialog'
 import { useConfirm } from 'primevue/useconfirm'
@@ -21,9 +22,12 @@ const { isOwner } = useAuth()
 const { refresh: refreshGames } = useGames()
 const { refresh: refreshMovies } = useMovies()
 const { available: moviesAvailable } = useMoviesAvailability()
+const route = useRoute()
+const router = useRouter()
 const confirm = useConfirm()
 
-// Раздел фильмов включается сам после применения 0006_movies.sql.
+// Проверяем наличие таблицы movies: от этого зависит публичная страница
+// (только для владельца) и подсказка в админке. Сама проверка идемпотентна.
 ensureMoviesAvailability()
 
 // В PrimeVue 4.5 ConfirmDialog не пробрасывает dismissableMask в Dialog,
@@ -47,9 +51,15 @@ const confirmDialogPt = {
 // RLS отдаёт гостю только опубликованные игры, владельцу — ещё и черновики.
 // После входа/выхода список надо перезапросить, иначе в памяти остаётся набор
 // от прошлой сессии: черновики появлялись только после перезагрузки страницы.
-watch(isOwner, () => {
+watch(isOwner, (owner) => {
   refreshGames()
   if (moviesAvailable.value) refreshMovies()
+
+  // Если сессия владельца истекла, закрытая страница фильма не должна остаться
+  // открытой: возвращаем посетителя на главную.
+  if (!owner && route.meta.requiresOwner) {
+    router.replace({ name: 'games' })
+  }
 })
 </script>
 
