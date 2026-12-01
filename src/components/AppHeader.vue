@@ -4,20 +4,37 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Drawer from 'primevue/drawer'
 import BrandAvatar from './BrandAvatar.vue'
+import CommentBell from './CommentBell.vue'
 import ImageEditDialog from './ImageEditDialog.vue'
 import { site } from '../config/site'
 import { useAuth } from '../composables/useAuth'
 import { useTheme } from '../composables/useTheme'
 import { useSiteContent } from '../composables/useSiteContent'
+import { useCommentNotifications } from '../composables/useCommentNotifications'
+import { commentsAvailable } from '../services/commentsRepository'
 
 const router = useRouter()
 const route = useRoute()
 const { isOwner } = useAuth()
 const { isDark, toggleTheme } = useTheme()
 const { content, ensureLoaded, pending } = useSiteContent()
+const {
+  start: startCommentNotifications,
+  stop: stopCommentNotifications
+} = useCommentNotifications()
 
 // Дефолты видны сразу, сохранённые тексты подставятся после ответа базы
 ensureLoaded()
+
+// Колокольчик нужен только владельцу: у гостя нет ни прав, ни смысла.
+watch(
+  isOwner,
+  (owner) => {
+    if (owner) startCommentNotifications()
+    else stopCommentNotifications()
+  },
+  { immediate: true }
+)
 
 // Публичный раздел фильмов пока в тёмном запуске: из шапки в него не перейти
 // даже владельцу. Фильмы создаются и проверяются через /admin?tab=movies.
@@ -184,6 +201,7 @@ onBeforeUnmount(() => {
             severity="secondary"
             @click="toggleTheme"
           />
+          <CommentBell v-if="isOwner && commentsAvailable" />
           <Button
             v-if="isOwner"
             icon="pi pi-cog"

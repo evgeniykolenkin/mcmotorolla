@@ -7,7 +7,8 @@ const props = defineProps({
   comment: { type: Object, required: true },
   isReply: { type: Boolean, default: false },
   isOwner: { type: Boolean, default: false },
-  deleting: { type: Boolean, default: false }
+  deleting: { type: Boolean, default: false },
+  highlighted: { type: Boolean, default: false }
 })
 const emit = defineEmits(['reply', 'delete'])
 
@@ -36,7 +37,11 @@ function remove() {
 </script>
 
 <template>
-  <div class="comment" :class="{ 'comment--reply': isReply }">
+  <div
+    :id="`comment-${comment.id}`"
+    class="comment"
+    :class="{ 'comment--reply': isReply, 'comment--highlight': highlighted }"
+  >
     <div class="comment__avatar" :class="{ 'comment__avatar--anon': isAnonymous }" aria-hidden="true">
       <i v-if="isAnonymous" class="pi pi-user" />
       <span v-else>{{ initials }}</span>
@@ -88,6 +93,29 @@ function remove() {
   align-items: flex-start;
   gap: 12px;
   min-width: 0;
+  border-radius: 12px;
+  /* Переход по уведомлению не должен прятать комментарий под липкой шапкой */
+  scroll-margin-top: calc(var(--app-header-height) + 16px);
+}
+
+/* Мигание после перехода из колокольчика: подсветка гаснет сама */
+.comment--highlight {
+  animation: comment-flash 2.6s ease-out;
+}
+
+@keyframes comment-flash {
+  0%,
+  55% {
+    background: var(--app-accent-soft);
+    outline: 2px solid var(--app-accent);
+    outline-offset: 6px;
+  }
+
+  100% {
+    background: transparent;
+    outline: 2px solid transparent;
+    outline-offset: 6px;
+  }
 }
 
 .comment__avatar {
@@ -175,6 +203,15 @@ function remove() {
   width: 32px;
   height: 32px;
   font-size: 0.72rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comment--highlight {
+    animation: none;
+    background: var(--app-accent-soft);
+    outline: 2px solid var(--app-accent);
+    outline-offset: 6px;
+  }
 }
 
 @media (max-width: 640px) {

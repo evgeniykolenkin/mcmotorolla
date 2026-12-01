@@ -173,6 +173,149 @@ export async function countByTarget(targetType, targetId) {
   return count ?? 0
 }
 
+// ---------------------------------------------------------------------------
+// Лента для владельца: новые комментарии с названием и адресом материала
+// ---------------------------------------------------------------------------
+// Название и slug приходят вложенным select'ом по внешним ключам game_id и
+// movie_id: PostgREST отдаёт их тем же запросом, отдельные lookup'ы не нужны.
+// published тоже запрашиваем — уведомление о комментарии к снятому с публикации
+// материалу вести некуда.
+const FEED_COLUMNS =
+  'id, game_id, movie_id, parent_id, author_name, body, created_at, guest_id,' +
+  ' games(title, slug, published), movies(title, slug, published)'
+
+function rowToFeedItem(row) {
+  const targetType = row.movie_id ? 'movie' : 'game'
+  const target = targetType === 'movie' ? row.movies : row.games
+
+  return {
+    id: row.id,
+    targetType,
+    targetId: targetType === 'movie' ? row.movie_id : row.game_id,
+    targetTitle: toText(target?.title),
+    targetSlug: toText(target?.slug),
+    targetPublished: target?.published !== false,
+    parentId: row.parent_id,
+    authorName: row.author_name,
+    body: row.body,
+    createdAt: row.created_at,
+    guestId: row.guest_id
+  }
+}
+
+/** Комментарии, созданные позже `since` (ISO-время), новые сверху. */
+export async function listRecent({ since, limit = 20 } = {}) {
+  let query = supabase
+    .from(TABLE)
+    .select(FEED_COLUMNS)
+    .order('created_at', { ascending: false })
+    .limit(limit)
+
+  if (since) query = query.gt('created_at', since)
+
+  const { data, error } = await query
+
+  if (error) throw toError(error)
+  return (data ?? []).map(rowToFeedItem)
+}
+
+/**
+ * Время самого свежего комментария.
+ * Нужно при первом запуске уведомлений: чтобы старые комментарии не всплыли
+ * как новые, точка отсчёта ставится на последний существующий.
+ */
+export async function latestCreatedAt() {
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select('created_at')
+    .order('created_at', { ascending: false })
+    .limit(1)
+
+  if (error) throw toError(error)
+  return data?.[0]?.created_at ?? ''
+}
+
+// ---------------------------------------------------------------------------
+// Список для панели админа: все комментарии, новые сверху
+// ---------------------------------------------------------------------------
+
+/**
+ * PostgREST собирает `or` в строку вида `body.ilike.%q%,author_name.ilike.%q%`:
+ * запятая и скобки внутри q ломают разбор, а `%` превращается в wildcard.
+ * Для поиска по комментариям эти символы не нужны — вырезаем их, а не
+ * экранируем: предсказуемее и без сюрпризов с кавычками.
+ */
+function sanitizeSearch(value) {
+  return String(value ?? '')
+    .replace(/[%(),"\\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .slice(0, 80)
+    .trim()
+}
+
+/**
+ * Страница комментариев для админки.
+ *
+ * targetType: 'all' | 'game' | 'movie'. Разделение по типу — по movie_id:
+ * он заполнен только у комментариев к фильмам.
+ * search ищет по тексту и автору; пустой поиск не добавляет условий.
+ */
+export async function listFeedPage({
+  limit = 25,
+  offset = 0,
+  targetType = 'all',
+  search = ''
+} = {}) {
+  const query = String(search ?? '').trim()
+  const pattern = sanitizeSearch(query)
+  let request = supabase
+    .from(TABLE)
+    .select(FEED_COLUMNS, { count: 'exact' })
+    .order('created_at', { ascending: false })
+    .range(offset, offset + Math.max(0, limit - 1))
+
+  if (targetType === 'movie') request = request.not('movie_id', 'is', null)
+  else if (targetType === 'game') request = request.is('movie_id', null)
+
+  if (pattern) {
+    request = request.or(`body.ilike.%${pattern}%,author_name.ilike.%${pattern}%`)
+  }
+
+  const { data, error, count } = await request
+
+  if (error) throw toError(error)
+
+  return {
+    items: (data ?? []).map(rowToFeedItem),
+    total: count ?? 0
+  }
+}
+
+/** Сколько комментариев к играм и к фильмам — для счётчиков в админке. */
+export async function countFeedByType() {
+  const gamesRequest = supabase
+    .from(TABLE)
+    .select('id', { count: 'exact' })
+    .is('movie_id', null)
+    .limit(1)
+
+  const moviesRequest = supabase
+    .from(TABLE)
+    .select('id', { count: 'exact' })
+    .not('movie_id', 'is', null)
+    .limit(1)
+
+  const [games, movies] = await Promise.all([gamesRequest, moviesRequest])
+
+  if (games.error) throw toError(games.error)
+  if (movies.error) throw toError(movies.error)
+
+  return {
+    games: games.count ?? 0,
+    movies: movies.count ?? 0
+  }
+}
+
 export async function create({
   targetType,
   targetId,

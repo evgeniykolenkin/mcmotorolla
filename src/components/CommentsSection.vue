@@ -1,6 +1,7 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useConfirm } from 'primevue/useconfirm'
+import { useRoute } from 'vue-router'
 import { useToast } from 'primevue/usetoast'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
@@ -8,6 +9,7 @@ import Skeleton from 'primevue/skeleton'
 import CommentForm from './CommentForm.vue'
 import CommentItem from './CommentItem.vue'
 import { useAuth } from '../composables/useAuth'
+import { clearCommentFocus, useCommentFocus } from '../composables/useCommentFocus'
 import { useComments } from '../composables/useComments'
 
 const props = defineProps({
@@ -18,7 +20,9 @@ const props = defineProps({
 
 const confirm = useConfirm()
 const toast = useToast()
+const route = useRoute()
 const { isOwner } = useAuth()
+const { focusRequest } = useCommentFocus()
 
 const {
   threads,
@@ -28,6 +32,7 @@ const {
   submitting,
   deletingId,
   error,
+  loaded,
   hasMore,
   reset,
   refresh,
@@ -45,12 +50,20 @@ const topError = ref('')
 const replyError = ref('')
 const replyTarget = ref(null)
 const expanded = ref({})
+const highlightId = ref('')
+
+let highlightTimer = null
+// Ключ уже обработанного запроса «покажи комментарий»: не даёт повторно
+// прокручивать страницу на каждом обновлении списка.
+let revealedKey = ''
 
 function resetUi() {
   replyTarget.value = null
   replyError.value = ''
   topError.value = ''
   expanded.value = {}
+  highlightId.value = ''
+  revealedKey = ''
   topForm.value?.resetBody()
 }
 
@@ -63,6 +76,81 @@ watch(
   },
   { immediate: true }
 )
+
+function focusIdFromHash() {
+  const hash = String(route.hash ?? '')
+  return hash.startsWith('#comment-') ? hash.slice('#comment-'.length) : ''
+}
+
+async function flashComment(id, threadId = '') {
+  // Ответы рендерятся только после раскрытия ветки — ждём отрисовку.
+  if (threadId) await nextTick()
+  await nextTick()
+
+  const element = document.getElementById(`comment-${id}`)
+  if (!element) return
+
+  highlightId.value = id
+  element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+
+  if (highlightTimer) clearTimeout(highlightTimer)
+  highlightTimer = setTimeout(() => {
+    highlightId.value = ''
+    highlightTimer = null
+  }, 2600)
+}
+
+async function revealComment(id, attempt = 0) {
+  if (!id) return
+
+  if (threads.value.some((thread) => thread.id === id)) {
+    flashComment(id)
+    return
+  }
+
+  const parent = threads.value.find((thread) =>
+    (thread.replies ?? []).some((reply) => reply.id === id)
+  )
+
+  if (parent) {
+    expanded.value = { ...expanded.value, [parent.id]: true }
+    flashComment(id, parent.id)
+    return
+  }
+
+  // Комментарий мог уехать на следующую страницу — подтягиваем её, но не
+  // больше двух раз, чтобы не выкачать весь раздел из-за битой ссылки.
+  if (attempt < 2 && hasMore.value) {
+    await loadMore()
+    await revealComment(id, attempt + 1)
+  }
+}
+
+function maybeReveal() {
+  if (!loaded.value || loading.value) return
+
+  const requestedId = focusRequest.value.id
+  const id = requestedId || focusIdFromHash()
+  if (!id) return
+
+  const key = `${id}:${focusRequest.value.tick}`
+  if (key === revealedKey) return
+  revealedKey = key
+
+  revealComment(id).finally(() => {
+    // Запрос одноразовый: иначе следующий материал будет искать этот же
+    // комментарий у себя и вхолостую подгружать страницы.
+    if (requestedId) clearCommentFocus()
+  })
+}
+
+// Переход из колокольчика или по прямой ссылке #comment-<id>: ждём, пока
+// подтянется первая страница комментариев.
+watch([loaded, loading, () => focusRequest.value.tick], maybeReveal)
+
+onBeforeUnmount(() => {
+  if (highlightTimer) clearTimeout(highlightTimer)
+})
 
 function isExpanded(threadId) {
   return Boolean(expanded.value[threadId])
@@ -216,6 +304,7 @@ function askDelete(comment, thread) {
           :comment="thread"
           :is-owner="isOwner"
           :deleting="deletingId === thread.id"
+          :highlighted="highlightId === thread.id"
           @reply="startReply(thread, thread)"
           @delete="askDelete(thread, thread)"
         />
@@ -251,6 +340,7 @@ function askDelete(comment, thread) {
               is-reply
               :is-owner="isOwner"
               :deleting="deletingId === reply.id"
+              :highlighted="highlightId === reply.id"
               @reply="startReply(reply, thread)"
               @delete="askDelete(reply, thread)"
             />
