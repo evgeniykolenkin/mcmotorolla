@@ -32,7 +32,8 @@ import { formatDateTime, formatRelativeTime } from "../utils/format";
 const router = useRouter();
 const confirm = useConfirm();
 const toast = useToast();
-const { markSeen, refresh: refreshNotifications } = useCommentNotifications();
+const { markSeen, refresh: refreshNotifications, isNew } =
+  useCommentNotifications();
 
 const TYPE_OPTIONS = [
   { label: "Все", value: "all" },
@@ -179,6 +180,12 @@ function onRowClick({ data }) {
   openComment(data);
 }
 
+// Новые строки подсвечиваются полосой слева: фон под курсором остаётся
+// рабочим, а глаз цепляется за акцент там, где ещё не открывали комментарий.
+function rowClass(data) {
+  return isNew(data) ? "is-new" : "";
+}
+
 function askDelete(item) {
   confirm.require({
     ...confirmAction,
@@ -309,6 +316,7 @@ async function afterDelete() {
         scrollable
         row-hover
         class="admin-table surface"
+        :row-class="rowClass"
         @page="onPage"
         @row-click="onRowClick"
       >
@@ -316,8 +324,12 @@ async function afterDelete() {
           <template #body="{ data }">
             <div class="cell-comment">
               <span class="cell-comment__text">{{ data.body }}</span>
-              <span v-if="data.parentId" class="cell-comment__meta">
-                <Tag value="ответ" severity="secondary" />
+              <span
+                v-if="isNew(data) || data.parentId"
+                class="cell-comment__meta"
+              >
+                <Tag v-if="isNew(data)" value="новый" severity="success" />
+                <Tag v-if="data.parentId" value="ответ" severity="secondary" />
               </span>
             </div>
           </template>
@@ -499,6 +511,12 @@ async function afterDelete() {
 
 .cell-comment__meta {
   display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-table :deep(.p-datatable-tbody > tr.is-new > td:first-child) {
+  box-shadow: inset 3px 0 0 var(--app-accent);
 }
 
 .cell-item__meta {

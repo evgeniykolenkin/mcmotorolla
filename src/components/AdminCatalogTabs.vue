@@ -17,6 +17,19 @@ defineProps({
   }
 })
 const emit = defineEmits(['select'])
+
+// Счётчик новых комментариев: как и у колокольчика, больше 99 не показываем —
+// иначе цифра начинает распирать вкладку.
+function badgeText(value) {
+  const count = Number(value)
+  if (!Number.isFinite(count) || count <= 0) return ''
+  return count > 99 ? '99+' : String(count)
+}
+
+function tabLabel(tab) {
+  const badge = badgeText(tab.badge)
+  return badge ? `${tab.label}: новых ${badge}` : null
+}
 </script>
 
 <template>
@@ -35,10 +48,14 @@ const emit = defineEmits(['select'])
       :aria-selected="active === tab.key"
       :aria-disabled="disabledKeys.includes(tab.key)"
       :aria-controls="`admin-panel-${tab.key}`"
+      :aria-label="tabLabel(tab)"
       @click="emit('select', tab.key)"
     >
       <i :class="tab.icon" class="admin-tab__icon" aria-hidden="true" />
       <span class="admin-tab__label">{{ tab.label }}</span>
+      <span v-if="badgeText(tab.badge)" class="admin-tab__badge" aria-hidden="true">
+        {{ badgeText(tab.badge) }}
+      </span>
       <span v-if="disabledKeys.includes(tab.key)" class="admin-tab__soon">
         скоро
       </span>
@@ -112,6 +129,22 @@ const emit = defineEmits(['select'])
   text-transform: uppercase;
 }
 
+.admin-tab__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--app-accent);
+  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  text-align: center;
+}
+
 .admin-tab__icon {
   color: var(--app-accent);
   font-size: 1rem;
@@ -143,6 +176,13 @@ const emit = defineEmits(['select'])
   .admin-tab__line {
     right: 10px;
     left: 10px;
+  }
+
+  .admin-tab__badge {
+    min-width: 16px;
+    padding: 0 5px;
+    font-size: 0.6rem;
+    line-height: 16px;
   }
 }
 </style>

@@ -112,6 +112,27 @@ function isSeen(item) {
   return seenIds.value.includes(String(item.id))
 }
 
+/**
+ * Новый для владельца комментарий: появился после baseline и ещё не открыт.
+ *
+ * Правила те же, что и у списка в колокольчике (материал существует и
+ * опубликован, чужой автор). Предикат смотрит на одну строку, поэтому его
+ * можно применять не только к фиду опроса, но и к постраничной выборке админа —
+ * так метка «новый» в таблице и счётчик в шапке всегда означают одно и то же.
+ */
+function isNew(comment) {
+  if (!comment?.id) return false
+  if (!baseline.value) return false
+
+  const time = Date.parse(comment.createdAt ?? '')
+  const since = Date.parse(baseline.value)
+  if (!Number.isFinite(time) || !Number.isFinite(since) || time <= since) {
+    return false
+  }
+
+  return !isSeen(comment) && isWorthShowing(comment)
+}
+
 async function poll() {
   if (!commentsAvailable || !commentsRepository || inFlight) return
 
@@ -135,7 +156,7 @@ async function poll() {
       limit: POLL_LIMIT
     })
 
-    items.value = rows.filter(isWorthShowing).filter((item) => !isSeen(item))
+    items.value = rows.filter(isNew)
     error.value = ''
     ready.value = true
   } catch (err) {
@@ -213,6 +234,8 @@ export function useCommentNotifications() {
     start,
     stop,
     refresh: poll,
-    markSeen
+    markSeen,
+    isSeen,
+    isNew
   }
 }

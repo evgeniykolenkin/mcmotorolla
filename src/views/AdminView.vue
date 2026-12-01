@@ -11,6 +11,7 @@ import AdminCommentsPanel from "../components/AdminCommentsPanel.vue";
 import ScrollTopButton from "../components/ScrollTopButton.vue";
 import ThemeMenu from "../components/ThemeMenu.vue";
 import { useAuth } from "../composables/useAuth";
+import { useCommentNotifications } from "../composables/useCommentNotifications";
 import { useMoviesAvailability } from "../composables/useMoviesAvailability";
 import { catalogList, getCatalog } from "../config/catalogs";
 import { isLocalBackend } from "../config/site";
@@ -20,6 +21,9 @@ const route = useRoute();
 const router = useRouter();
 const toast = useToast();
 const { isOwner, signOut } = useAuth();
+// Тот же счётчик, что у колокольчика в шапке: пока комментарий не открыли,
+// он числится новым — и в фиде, и на вкладке, и меткой в таблице.
+const { unread: unreadComments } = useCommentNotifications();
 const { available: moviesAvailable, checked: moviesChecked } =
   useMoviesAvailability();
 
@@ -50,6 +54,7 @@ const tabs = computed(() => {
       key: "comments",
       label: "Комментарии",
       icon: "pi pi-comments",
+      badge: unreadComments.value,
     });
   }
 
