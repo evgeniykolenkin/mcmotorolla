@@ -7,47 +7,89 @@ import { useGuestIdentity } from './useGuestIdentity'
  *
  * Отдельного «счётчика непрочитанных» в базе нет и не нужно: комментарии
  * открыты на чтение тому же ключу, которым пользуется сайт, поэтому каждые
- * две минуты делается один обычный SELECT «что появилось после seenAt».
- * seenAt хранится в localStorage — состояние «прочитано» у каждого браузера
- * своё, для одного владельца этого достаточно.
+ * две минуты делается один обычный SELECT «что появилось после baseline».
+ *
+ * «Прочитано» хранится в localStorage и состоит из двух независимых частей:
+ *   * baseline — время установки, «всё, что раньше, не показываем». Ставится
+ *     один раз при первом запуске и больше не двигается, поэтому в фид не
+ *     всплывает вся история комментариев;
+ *   * seenIds — id комментариев, которые открыли. Прочитанным считается именно
+ *     конкретный комментарий, а не всё, что старше него: клик по одному
+ *     убирает из колокольчика только его, остальные новые остаются на месте.
  *
  * Особенности, которые стоит помнить:
- *   * первый запуск не поднимает всё старое: точка отсчёта ставится на самый
- *     свежий существующий комментарий;
  *   * свои комментарии (тот же guest_id) в уведомления не попадают;
  *   * любой сбой сети просто оставляет прежний список — ошибки не вылезают в UI;
  *   * опрос стоит, пока вкладка скрыта, и сразу идёт при возврате на неё.
  */
-const SEEN_KEY = 'mcmotorolla.comments-seen.v1'
+const BASELINE_KEY = 'mcmotorolla.comments-baseline.v1'
+const SEEN_IDS_KEY = 'mcmotorolla.comments-seen-ids.v1'
+const LEGACY_SEEN_KEY = 'mcmotorolla.comments-seen.v1'
 const POLL_INTERVAL_MS = 2 * 60 * 1000
-const MAX_ITEMS = 20
+// Берём с запасом: часть строк отсеется как уже прочитанная, и в списке всё
+// равно останется несколько новых. Больше 40 строк на опрос не нужно.
+const POLL_LIMIT = 40
+// Хранить больше id незачем: в выборку попадают максимум POLL_LIMIT последних
+// строк, поэтому вытесненный id уже не может вернуться в фид.
+const SEEN_IDS_LIMIT = 200
 
-function readStoredSeenAt() {
+function readStoredBaseline() {
   try {
-    return localStorage.getItem(SEEN_KEY) ?? ''
+    const stored = localStorage.getItem(BASELINE_KEY)
+    if (stored) return stored
+
+    // Переезд со старой схемы: раньше «прочитано» было одним ISO-временем,
+    // которое сдвигалось при каждом клике. Оно становится точкой отсчёта —
+    // иначе первый опрос заново обнулил бы уже показанные уведомления.
+    const legacy = localStorage.getItem(LEGACY_SEEN_KEY)
+    if (legacy) {
+      localStorage.setItem(BASELINE_KEY, legacy)
+      localStorage.removeItem(LEGACY_SEEN_KEY)
+      return legacy
+    }
+
+    return ''
   } catch {
     return ''
   }
 }
 
-function storeSeenAt(value) {
+function storeBaseline(value) {
   try {
-    if (value) localStorage.setItem(SEEN_KEY, value)
-    else localStorage.removeItem(SEEN_KEY)
+    if (value) localStorage.setItem(BASELINE_KEY, value)
+    else localStorage.removeItem(BASELINE_KEY)
   } catch {
     /* приватный режим — работаем без запоминания */
   }
 }
 
-function timeOf(value) {
-  const time = Date.parse(value ?? '')
-  return Number.isNaN(time) ? 0 : time
+function readStoredSeenIds() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SEEN_IDS_KEY) ?? '[]')
+    if (!Array.isArray(parsed)) return []
+
+    return parsed
+      .filter((id) => typeof id === 'string' && id)
+      .slice(-SEEN_IDS_LIMIT)
+  } catch {
+    return []
+  }
+}
+
+function storeSeenIds(ids) {
+  try {
+    if (ids.length) localStorage.setItem(SEEN_IDS_KEY, JSON.stringify(ids))
+    else localStorage.removeItem(SEEN_IDS_KEY)
+  } catch {
+    /* приватный режим — работаем без запоминания */
+  }
 }
 
 const { guestId } = useGuestIdentity()
 
 const items = ref([])
-const seenAt = ref(readStoredSeenAt())
+const baseline = ref(readStoredBaseline())
+const seenIds = ref(readStoredSeenIds())
 const ready = ref(false)
 const pending = ref(false)
 const error = ref('')
@@ -66,6 +108,10 @@ function isWorthShowing(item) {
   return true
 }
 
+function isSeen(item) {
+  return seenIds.value.includes(String(item.id))
+}
+
 async function poll() {
   if (!commentsAvailable || !commentsRepository || inFlight) return
 
@@ -74,22 +120,22 @@ async function poll() {
 
   try {
     // Первый запуск: не показываем всё, что было до установки, — просто
-    // запоминаем самый свежий комментарий как «уже прочитанный».
-    if (!seenAt.value) {
+    // запоминаем самый свежий комментарий как точку отсчёта.
+    if (!baseline.value) {
       const latest = await commentsRepository.latestCreatedAt()
-      seenAt.value = latest || new Date().toISOString()
-      storeSeenAt(seenAt.value)
+      baseline.value = latest || new Date().toISOString()
+      storeBaseline(baseline.value)
       items.value = []
       ready.value = true
       return
     }
 
     const rows = await commentsRepository.listRecent({
-      since: seenAt.value,
-      limit: MAX_ITEMS
+      since: baseline.value,
+      limit: POLL_LIMIT
     })
 
-    items.value = rows.filter(isWorthShowing)
+    items.value = rows.filter(isWorthShowing).filter((item) => !isSeen(item))
     error.value = ''
     ready.value = true
   } catch (err) {
@@ -101,18 +147,20 @@ async function poll() {
 }
 
 /**
- * Отметить один комментарий прочитанным (по клику в списке).
+ * Отметить один комментарий прочитанным (по клику в колокольчике или в списке
+ * админа). Из фида убирается только он: остальные новые остаются, даже если
+ * они старше — прочитанным считается конкретное сообщение, а не всё до него.
  */
 function markSeen(comment) {
-  const time = timeOf(comment?.createdAt)
-  if (!time) return
+  const id = String(comment?.id ?? '')
+  if (!id) return
 
-  if (time > timeOf(seenAt.value)) {
-    seenAt.value = comment.createdAt
-    storeSeenAt(seenAt.value)
+  if (!seenIds.value.includes(id)) {
+    seenIds.value = [...seenIds.value, id].slice(-SEEN_IDS_LIMIT)
+    storeSeenIds(seenIds.value)
   }
 
-  items.value = items.value.filter((item) => timeOf(item.createdAt) > timeOf(seenAt.value))
+  items.value = items.value.filter((item) => String(item.id) !== id)
 }
 
 function onVisibilityChange() {

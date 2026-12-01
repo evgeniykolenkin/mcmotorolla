@@ -346,7 +346,9 @@ async function afterDelete() {
                   v-if="data.targetPublished === false"
                   value="Черновик"
                   severity="warn"
-                  v-tooltip.top="'Материал не опубликован — виден только владельцу'"
+                  v-tooltip.top="
+                    'Материал не опубликован — виден только владельцу'
+                  "
                 />
               </span>
             </div>
@@ -363,7 +365,9 @@ async function afterDelete() {
           <template #body="{ data }">
             <div class="cell-date">
               <span>{{ formatDateTime(data.createdAt) }}</span>
-              <span class="muted">{{ formatRelativeTime(data.createdAt) }}</span>
+              <span class="muted">{{
+                formatRelativeTime(data.createdAt)
+              }}</span>
             </div>
           </template>
         </Column>
@@ -372,13 +376,13 @@ async function afterDelete() {
           <template #body="{ data }">
             <div class="cell-actions">
               <Button
-                v-tooltip.top="'Открыть на странице материала'"
+                v-tooltip.top="'Перейти'"
                 icon="pi pi-external-link"
                 text
                 rounded
                 size="small"
                 severity="secondary"
-                aria-label="Открыть на странице материала"
+                aria-label="Перейти"
                 :disabled="!data.targetSlug"
                 @pointerdown.stop
                 @click.stop="openComment(data)"
@@ -544,5 +548,3 @@ async function afterDelete() {
   }
 }
 </style>
-
-
