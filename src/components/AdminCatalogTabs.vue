@@ -1,9 +1,20 @@
 <script setup>
 import { catalogList } from '../config/catalogs'
 
+// По умолчанию — вкладки каталогов из конфига. Панель админа передаёт свой
+// список, чтобы добавить служебные разделы (например, комментарии).
 defineProps({
   active: { type: String, default: 'games' },
-  disabledKeys: { type: Array, default: () => [] }
+  disabledKeys: { type: Array, default: () => [] },
+  tabs: {
+    type: Array,
+    default: () =>
+      catalogList.map((catalog) => ({
+        key: catalog.key,
+        label: catalog.admin.tabLabel,
+        icon: catalog.hero.icon
+      }))
+  }
 })
 const emit = defineEmits(['select'])
 </script>
@@ -11,24 +22,24 @@ const emit = defineEmits(['select'])
 <template>
   <nav class="admin-tabs" role="tablist" aria-label="Разделы панели админа">
     <button
-      v-for="catalog in catalogList"
-      :key="catalog.key"
+      v-for="tab in tabs"
+      :key="tab.key"
       type="button"
       role="tab"
       class="admin-tab"
       :class="{
-        'admin-tab--active': active === catalog.key,
-        'admin-tab--disabled': disabledKeys.includes(catalog.key)
+        'admin-tab--active': active === tab.key,
+        'admin-tab--disabled': disabledKeys.includes(tab.key)
       }"
-      :disabled="disabledKeys.includes(catalog.key)"
-      :aria-selected="active === catalog.key"
-      :aria-disabled="disabledKeys.includes(catalog.key)"
-      :aria-controls="`admin-panel-${catalog.key}`"
-      @click="emit('select', catalog.key)"
+      :disabled="disabledKeys.includes(tab.key)"
+      :aria-selected="active === tab.key"
+      :aria-disabled="disabledKeys.includes(tab.key)"
+      :aria-controls="`admin-panel-${tab.key}`"
+      @click="emit('select', tab.key)"
     >
-      <i :class="catalog.hero.icon" class="admin-tab__icon" aria-hidden="true" />
-      <span class="admin-tab__label">{{ catalog.admin.tabLabel }}</span>
-      <span v-if="disabledKeys.includes(catalog.key)" class="admin-tab__soon">
+      <i :class="tab.icon" class="admin-tab__icon" aria-hidden="true" />
+      <span class="admin-tab__label">{{ tab.label }}</span>
+      <span v-if="disabledKeys.includes(tab.key)" class="admin-tab__soon">
         скоро
       </span>
       <span class="admin-tab__line" aria-hidden="true" />

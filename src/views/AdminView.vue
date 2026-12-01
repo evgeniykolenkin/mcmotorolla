@@ -7,12 +7,14 @@ import Message from "primevue/message";
 import LoginPanel from "../components/LoginPanel.vue";
 import AdminCatalogTabs from "../components/AdminCatalogTabs.vue";
 import AdminCatalogPanel from "../components/AdminCatalogPanel.vue";
+import AdminCommentsPanel from "../components/AdminCommentsPanel.vue";
 import ScrollTopButton from "../components/ScrollTopButton.vue";
 import ThemeMenu from "../components/ThemeMenu.vue";
 import { useAuth } from "../composables/useAuth";
 import { useMoviesAvailability } from "../composables/useMoviesAvailability";
-import { getCatalog } from "../config/catalogs";
+import { catalogList, getCatalog } from "../config/catalogs";
 import { isLocalBackend } from "../config/site";
+import { commentsAvailable } from "../services/commentsRepository";
 
 const route = useRoute();
 const router = useRouter();
@@ -25,17 +27,42 @@ const panel = ref(null);
 
 // Вкладка фильмов в админке доступна всегда — даже до применения миграции.
 // В этом случае панель покажет ошибку с именем SQL-файла.
-const activeTab = computed(() =>
-  route.query.tab === "movies" ? "movies" : "games",
-);
-const activeCatalog = computed(() => getCatalog(activeTab.value));
+const TAB_KEYS = ["games", "movies", "comments"];
 
-// ?tab=games|movies — единственный источник активной вкладки. Неизвестное
-// значение приводим к «Игры», чтобы ссылка была честной.
+const activeTab = computed(() =>
+  TAB_KEYS.includes(route.query.tab) ? route.query.tab : "games",
+);
+const isCommentsTab = computed(() => activeTab.value === "comments");
+const activeCatalog = computed(() =>
+  isCommentsTab.value ? null : getCatalog(activeTab.value),
+);
+
+// Комментарии живут только в Supabase, поэтому в локальном режиме вкладки нет.
+const tabs = computed(() => {
+  const list = catalogList.map((catalog) => ({
+    key: catalog.key,
+    label: catalog.admin.tabLabel,
+    icon: catalog.hero.icon,
+  }));
+
+  if (commentsAvailable) {
+    list.push({
+      key: "comments",
+      label: "Комментарии",
+      icon: "pi pi-comments",
+    });
+  }
+
+  return list;
+});
+
+// ?tab=games|movies|comments — единственный источник активной вкладки.
+// Неизвестное значение приводим к «Игры», чтобы ссылка была честной.
 watch(
   () => route.query.tab,
   (tab) => {
     if (tab === "games" || tab === "movies") return;
+    if (tab === "comments" && commentsAvailable) return;
 
     router.replace({
       name: "admin",
@@ -77,12 +104,21 @@ async function doSignOut() {
     <div class="container stack">
       <header class="admin-head">
         <div>
-          <p class="admin-head__eyebrow">{{ activeCatalog.admin.eyebrow }}</p>
-          <h1 class="admin-head__title">{{ activeCatalog.admin.title }}</h1>
+          <p class="admin-head__eyebrow">
+            {{ isCommentsTab ? "Панель админа" : activeCatalog.admin.eyebrow }}
+          </p>
+          <h1 class="admin-head__title">
+            {{ isCommentsTab ? "Комментарии" : activeCatalog.admin.title }}
+          </h1>
+          <p v-if="isCommentsTab" class="admin-head__subtitle muted">
+            Всё, что пишут к играм и фильмам — новые сверху. Клик по строке
+            открывает материал и подсвечивает комментарий.
+          </p>
         </div>
 
         <div v-if="isOwner" class="admin-head__actions">
           <Button
+            v-if="!isCommentsTab"
             :label="activeCatalog.admin.addLabel"
             icon="pi pi-plus"
             @click="openCreate"
@@ -107,7 +143,7 @@ async function doSignOut() {
           VITE_SUPABASE_ANON_KEY, чтобы включить Supabase.
         </Message>
 
-        <AdminCatalogTabs :active="activeTab" @select="selectTab" />
+        <AdminCatalogTabs :active="activeTab" :tabs="tabs" @select="selectTab" />
 
         <Message
           v-if="activeTab === 'movies' && moviesChecked && !moviesAvailable"
@@ -120,10 +156,12 @@ async function doSignOut() {
         </Message>
 
         <AdminCatalogPanel
+          v-if="!isCommentsTab"
           :key="activeTab"
           ref="panel"
           :catalog-key="activeTab"
         />
+        <AdminCommentsPanel v-else />
       </template>
     </div>
 
