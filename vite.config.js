@@ -2,11 +2,7 @@ import vue from '@vitejs/plugin-vue'
 import { defineConfig, loadEnv } from 'vite'
 import { getSteamGame, searchSteamGames, SteamError } from './api/_steamClient.js'
 import { getTmdbMovie, searchTmdbMovies, TmdbError } from './api/_tmdbClient.js'
-import {
-  fetchProxiedImage,
-  ImageProxyError,
-  IMAGE_CACHE_CONTROL
-} from './api/_imageProxy.js'
+import { fetchProxiedImage, ImageProxyError } from './api/_imageProxy.js'
 
 /**
  * Некоторые CDN и API недоступны из локальной сети (в РФ рвётся соединение
@@ -199,7 +195,11 @@ function imageDevApi(env) {
           response.statusCode = 200
           response.setHeader('Content-Type', contentType)
           response.setHeader('Content-Length', body.byteLength)
-          response.setHeader('Cache-Control', IMAGE_CACHE_CONTROL)
+          // В dev не кешируем: иначе битый ответ (например, заглушка «1×1»
+          // от временного фолбэка) залипает в браузере навсегда и потом
+          // копируется в Storage вместо настоящей афиши.
+          // immutable с годовым max-age — только на проде, за CDN Vercel.
+          response.setHeader('Cache-Control', 'no-store')
           response.setHeader('X-Content-Type-Options', 'nosniff')
           response.end(Buffer.from(body))
         }

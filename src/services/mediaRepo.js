@@ -1,5 +1,5 @@
 import { isSupabaseConfigured, supabase } from './supabaseClient'
-import { compressImage } from '../utils/image'
+import { assertImageSize, compressImage } from '../utils/image'
 import { imageSrc } from '../utils/imageSrc'
 
 const BUCKET = 'media'
@@ -94,13 +94,19 @@ export async function uploadImage(blob, folder = 'hero') {
 export async function importCover(url, { folder = 'posters', maxWidth = 700 } = {}) {
   if (!isSupabaseConfigured || !isExternalCover(url)) return null
 
-  const response = await fetch(imageSrc(url))
+  // cache: 'reload' — тянем свежую картинку мимо HTTP-кеша. Без этого в
+  // Storage попадал закешированный битый ответ (заглушка 1×1 = чёрный
+  // прямоугольник в карточке).
+  const response = await fetch(imageSrc(url), { cache: 'reload' })
   if (!response.ok) throw new Error('Не удалось скачать обложку с внешнего CDN')
 
   const blob = await response.blob()
   if (!String(blob.type ?? '').startsWith('image/')) {
     throw new Error('Внешний CDN вернул не картинку')
   }
+
+  // Отсекаем заглушки: 1×1 и прочие огрызки не должны уезжать в Storage.
+  await assertImageSize(blob)
 
   const compressed = await compressImage(blob, {
     maxWidth,

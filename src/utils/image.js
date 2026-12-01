@@ -63,6 +63,27 @@ export async function compressImage(file, { maxWidth = 1920, maxHeight = 1920, q
   return jpeg ?? file
 }
 
+/**
+ * Проверяет, что картинка действительно похожа на афишу.
+ *
+ * Браузерный кеш и заглушки CDN иногда отдают «1×1»: такая картинка
+ * после сжатия растягивается в карточке в однотонный прямоугольник.
+ * Возвращает { width, height }, бросает ошибку, если картинка слишком мала.
+ */
+export async function assertImageSize(file, { minWidth = 100, minHeight = 100 } = {}) {
+  const image = await loadImage(file)
+  const width = image.width || image.naturalWidth || 0
+  const height = image.height || image.naturalHeight || 0
+  if (typeof image.close === 'function') image.close()
+
+  if (!width || !height) throw new Error('Не удалось прочитать картинку')
+  if (width < minWidth || height < minHeight) {
+    throw new Error(`Картинка слишком маленькая (${width}×${height}) — нужна афиша нормального размера`)
+  }
+
+  return { width, height }
+}
+
 /** '12,3 КБ' — подпись под превью. */
 export function formatBytes(bytes) {
   const value = Number(bytes)
