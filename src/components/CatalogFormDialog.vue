@@ -18,6 +18,7 @@ import { getMetadata, searchMetadata } from '../services/metadataClient'
 import { importCover, isExternalCover, isUploadAvailable, removeImage } from '../services/mediaRepo'
 import { fromIsoDate, toIsoDate } from '../utils/format'
 import { imageSrc } from '../utils/imageSrc'
+import { parseKinopoiskId } from '../utils/kinopoisk'
 
 const visible = defineModel({ type: Boolean, default: false })
 const props = defineProps({
@@ -43,11 +44,27 @@ const emptyForm = () => ({
   status: 'completed',
   published: true,
   releaseYear: null,
-  externalId: null
+  externalId: null,
+  kinopoiskId: null
 })
 
 const form = reactive(emptyForm())
 const saving = ref(false)
+
+/** Поле «Кинопоиск» показываем только там, где колонка объявлена в конфиге (фильмы). */
+const kinopoiskEnabled = computed(() => Boolean(props.catalog.columns?.kinopoiskId))
+
+/**
+ * Принимает и голый ID, и ссылку с kinopoisk.ru: вставленная ссылка сразу
+ * превращается в число, поэтому в БД всегда уходит целое или null.
+ */
+const kinopoiskModel = computed({
+  get: () => (form.kinopoiskId ? String(form.kinopoiskId) : ''),
+  set: (value) => {
+    form.kinopoiskId = parseKinopoiskId(value)
+  }
+})
+
 const errors = reactive({
   title: '',
   rating: '',
@@ -212,6 +229,8 @@ async function onPickMetadata(event) {
     if (metadata.duration) form.duration = metadata.duration
     if (metadata.category) form.category = metadata.category
     form.externalId = metadata.externalId
+    // выбрали другой фильм — старый id Кинопоиска к нему уже не относится
+    if (kinopoiskEnabled.value) form.kinopoiskId = null
     coverFailed.value = false
   } catch (error) {
     if (error?.name === 'AbortError') return
@@ -252,6 +271,7 @@ function fillForm() {
       props.item.coverUrl && props.item.coverUrl !== 'null' ? props.item.coverUrl : '',
     releaseYear: props.item.releaseYear ?? null,
     externalId: props.item.externalId ?? null,
+    kinopoiskId: props.item.kinopoiskId ?? null,
     finishedAt: dateUnknown ? null : fromIsoDate(props.item.finishedAt),
     dateUnknown
   })
@@ -334,6 +354,8 @@ async function submit() {
     uploadedCover = await localizeCover()
 
     const { dateUnknown, ...payload } = form
+    // у игр поля нет — не отправляем лишнюю колонку в payload
+    if (!kinopoiskEnabled.value) delete payload.kinopoiskId
     const saved = await save({
       ...payload,
       finishedAt: dateUnknown ? null : toIsoDate(form.finishedAt) || null
@@ -450,6 +472,17 @@ async function submit() {
           fluid
         />
         <small v-if="errors.releaseYear" class="field__error">{{ errors.releaseYear }}</small>
+      </div>
+
+      <div v-if="kinopoiskEnabled" class="field">
+        <label for="catalog-kinopoisk">{{ catalog.form.kinopoiskLabel }}</label>
+        <InputText
+          id="catalog-kinopoisk"
+          v-model="kinopoiskModel"
+          placeholder="ID или ссылка на kinopoisk.ru"
+          fluid
+        />
+        <small class="field__hint muted">{{ catalog.form.kinopoiskHint }}</small>
       </div>
 
       <div class="field">

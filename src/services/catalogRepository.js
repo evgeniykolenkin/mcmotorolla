@@ -56,6 +56,7 @@ function normalizeStored(raw, config) {
     duration: toNumber(duration),
     category: toText(category),
     externalId: toExternalId(externalId),
+    kinopoiskId: toExternalId(raw.kinopoiskId),
     releaseYear: toYear(raw.releaseYear),
     slug: toText(raw.slug),
     title: toText(raw.title),
@@ -118,6 +119,7 @@ function createLocalRepository(config) {
       published: payload.published !== false,
       releaseYear: toYear(payload.releaseYear),
       externalId: toExternalId(payload.externalId),
+      kinopoiskId: toExternalId(payload.kinopoiskId),
       createdAt: previous.createdAt ?? now,
       updatedAt: now
     }
@@ -190,6 +192,8 @@ function createSupabaseRepository(config) {
       published: row[c.published],
       releaseYear: toYear(row[c.releaseYear]),
       externalId: toExternalId(row[c.externalId]),
+      // kinopoisk_id — необязательная колонка: до миграции 0009 её нет вовсе
+      kinopoiskId: c.kinopoiskId ? toExternalId(row[c.kinopoiskId]) : null,
       createdAt: row.created_at,
       updatedAt: row.updated_at
     }
@@ -214,6 +218,9 @@ function createSupabaseRepository(config) {
     if (payload.published !== undefined) row[c.published] = payload.published !== false
     if (payload.releaseYear !== undefined) row[c.releaseYear] = toYear(payload.releaseYear)
     if (payload.externalId !== undefined) row[c.externalId] = toExternalId(payload.externalId)
+    if (payload.kinopoiskId !== undefined && c.kinopoiskId) {
+      row[c.kinopoiskId] = toExternalId(payload.kinopoiskId)
+    }
 
     return row
   }

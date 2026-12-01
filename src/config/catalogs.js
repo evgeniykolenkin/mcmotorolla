@@ -9,6 +9,7 @@ import {
   formatHoursFromMinutes,
   formatMinutes
 } from '../utils/format'
+import { kinopoiskFilmUrl, kinopoiskSearchUrl } from '../utils/kinopoisk'
 
 /**
  * Описание каталогов сайта.
@@ -22,7 +23,8 @@ import {
  * category — платформа у игры и режиссёр у фильма;
  * duration — часы у игры и минуты у фильма;
  * finishedAt — дата прохождения или просмотра;
- * externalId — Steam appid или TMDB id.
+ * externalId — Steam appid или TMDB id;
+ * kinopoiskId — id фильма на Кинопоиске (только у фильмов: ссылка для зрителя).
  *
  * Здесь же лежат подписи, маршруты и правила отображения, чтобы карточки,
  * фильтры, формы и админка были общими для обоих разделов.
@@ -302,7 +304,10 @@ const movies = {
     deleted: 'Фильм удалён',
     deleteHeader: 'Удалить фильм?',
     deleteMessage: (title) =>
-      `«${title}» исчезнет из дневника. Действие необратимо.`
+      `«${title}» исчезнет из дневника. Действие необратимо.`,
+    kinopoiskLabel: 'Кинопоиск',
+    kinopoiskHint:
+      'ID фильма или ссылка вида https://www.kinopoisk.ru/film/435/ — без неё кнопка ведёт на поиск'
   },
   metadata: {
     provider: 'tmdb',
@@ -313,14 +318,29 @@ const movies = {
     filledHint: 'Данные из TMDB — можно заменить своей ссылкой',
     manualCoverHint: 'Можно вставить ссылку на любую картинку'
   },
-  externalLink: (item) =>
-    item.externalId
-      ? {
-          label: 'TMDB',
-          title: 'Страница фильма в TMDB',
-          url: `https://www.themoviedb.org/movie/${item.externalId}`
-        }
-      : null,
+  /**
+   * Ссылка на Кинопоиск: точная страница, если в карточке заполнен kinopoiskId,
+   * иначе — поиск по названию и году. TMDB зрителю не показываем: часть сетей
+   * его не открывает, а метаданные из него всё равно приходят при заполнении.
+   */
+  externalLink: (item) => {
+    if (item.kinopoiskId) {
+      return {
+        label: 'Кинопоиск',
+        title: 'Страница фильма на Кинопоиске',
+        url: kinopoiskFilmUrl(item.kinopoiskId)
+      }
+    }
+
+    const query = [item.title, item.releaseYear].filter(Boolean).join(' ').trim()
+    if (!query) return null
+
+    return {
+      label: 'Кинопоиск',
+      title: 'Найти фильм на Кинопоиске',
+      url: kinopoiskSearchUrl(item.title, item.releaseYear)
+    }
+  },
   columns: {
     title: 'title',
     slug: 'slug',
@@ -335,9 +355,10 @@ const movies = {
     status: 'status',
     published: 'published',
     releaseYear: 'release_year',
-    externalId: 'tmdb_id'
+    externalId: 'tmdb_id',
+    kinopoiskId: 'kinopoisk_id'
   },
-  optionalColumns: [],
+  optionalColumns: ['kinopoisk_id'],
   heroContentKey: 'moviesHero'
 }
 
