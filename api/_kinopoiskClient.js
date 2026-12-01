@@ -14,7 +14,9 @@
  */
 
 const ENDPOINT = 'https://query.wikidata.org/sparql'
-const TIMEOUT_MS = 8000
+// Холодный инстанс функции плюс первый запрос к Wikidata занимают несколько
+// секунд, поэтому ждём 15 с; лимит функции поднят в vercel.json (maxDuration).
+const TIMEOUT_MS = 15000
 // Wikidata требует внятный User-Agent, иначе отвечает 403
 const USER_AGENT = 'mcmotorolla/1.0 (+https://mcmotorolla.vercel.app)'
 

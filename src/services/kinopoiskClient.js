@@ -43,6 +43,16 @@ export async function lookupKinopoiskId(tmdbId, { signal } = {}) {
   const cached = cacheGet(id)
   if (cached !== undefined) return cached
 
+  // undefined — сервер не ответил (например, холодный старт); null — «в Wikidata нет»
+  const first = await request(id, { signal })
+  const value = first === undefined ? await request(id, { signal }) : first
+  if (value === undefined) return null
+
+  cacheSet(id, value)
+  return value
+}
+
+async function request(id, { signal } = {}) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   const forwardAbort = () => controller.abort()
@@ -53,14 +63,12 @@ export async function lookupKinopoiskId(tmdbId, { signal } = {}) {
       headers: { Accept: 'application/json' },
       signal: controller.signal
     })
-    if (!response.ok) return null
+    if (!response.ok) return undefined
 
     const payload = await response.json()
-    const value = toId(payload?.kinopoiskId)
-    cacheSet(id, value)
-    return value
+    return toId(payload?.kinopoiskId)
   } catch {
-    return null
+    return undefined
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener('abort', forwardAbort)
