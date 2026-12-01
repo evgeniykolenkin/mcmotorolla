@@ -3,6 +3,7 @@ import { defineConfig, loadEnv } from 'vite'
 import { getSteamGame, searchSteamGames, SteamError } from './api/_steamClient.js'
 import { getTmdbMovie, searchTmdbMovies, TmdbError } from './api/_tmdbClient.js'
 import { fetchProxiedImage, ImageProxyError } from './api/_imageProxy.js'
+import { KinopoiskError, lookupKinopoiskId } from './api/_kinopoiskClient.js'
 
 /**
  * Некоторые CDN и API недоступны из локальной сети (в РФ рвётся соединение
@@ -244,12 +245,58 @@ function imageDevApi(env) {
   }
 }
 
+/**
+ * В `npm run dev` /api/kinopoisk обслуживает этот middleware: Kinopoisk id
+ * ищется по TMDB id через Wikidata. Если локальная сеть не пускает
+ * query.wikidata.org, запрос повторяется через прод (DEV_API_FALLBACK).
+ */
+function kinopoiskDevApi(env) {
+  const fallbackOrigin = devFallbackOrigin(env)
+
+  return {
+    name: 'kinopoisk-dev-api',
+    configureServer(server) {
+      server.middlewares.use(async (request, response, next) => {
+        const requestUrl = request.url ?? ''
+        const path = requestUrl.split('?')[0]
+        if (path !== '/api/kinopoisk') {
+          next()
+          return
+        }
+
+        const url = new URL(requestUrl, 'http://localhost')
+
+        const send = (status, payload) => {
+          response.statusCode = status
+          response.setHeader('Content-Type', 'application/json; charset=utf-8')
+          response.setHeader('Cache-Control', 'no-store')
+          response.end(JSON.stringify(payload))
+        }
+
+        try {
+          const { kinopoiskId } = await lookupKinopoiskId(url.searchParams.get('tmdbId'))
+          send(200, { kinopoiskId })
+        } catch (error) {
+          const fallback = await fetchFallbackJson(fallbackOrigin, requestUrl)
+          if (fallback) {
+            send(200, fallback)
+            return
+          }
+
+          const status = error instanceof KinopoiskError ? error.status : 502
+          send(status, { error: error?.message ?? 'Не удалось найти фильм на Кинопоиске' })
+        }
+      })
+    }
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
 
   return {
-    plugins: [vue(), steamDevApi(), tmdbDevApi(env), imageDevApi(env)],
+    plugins: [vue(), steamDevApi(), tmdbDevApi(env), imageDevApi(env), kinopoiskDevApi(env)],
     build: {
       rollupOptions: {
         output: {

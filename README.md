@@ -377,6 +377,7 @@ src/
   services/       catalogRepository.js (общий CRUD для Supabase/localStorage),
                   gamesRepository.js / moviesRepository.js (фасады каталогов),
                   supabaseClient.js, steamClient.js / tmdbClient.js (автозаполнение),
+                  kinopoiskClient.js (Kinopoisk id по TMDB id),
                   metadataClient.js (единый формат подсказок Steam/TMDB),
                   settingsRepository.js (тексты сайта) + supabase/localSettingsRepo.js,
                   mediaRepo.js (загрузка картинок в Storage),
@@ -385,12 +386,15 @@ src/
                   тёмная/светлая тема, markdown; catalog-form.css и admin-catalog.css —
                   общие стили формы и таблицы каталога
   utils/          slugify, format (даты, оценки, статусы, цвета), image (сжатие),
-                  imageSrc (ссылки картинок через /api/image), markdown (рендер)
+                  imageSrc (ссылки картинок через /api/image), kinopoisk (ссылки и
+                  разбор Kinopoisk id), markdown (рендер)
   views/          CatalogView/CatalogDetailView (общее ядро), HomeView/GameView,
                   MoviesView/MovieView, AdminView, NotFoundView
 api/               _steamClient.js + steam.js — /api/steam;
                   _tmdbClient.js + tmdb.js — /api/tmdb (ключ только на сервере);
-                  _imageProxy.js + image.js — /api/image (прокси картинок с CDN)
+                  _imageProxy.js + image.js — /api/image (прокси картинок с CDN);
+                  _kinopoiskClient.js + kinopoisk.js — /api/kinopoisk (id Кинопоиска
+                  по TMDB id через Wikidata, без ключей)
 .github/workflows/ supabase-keepalive.yml — ежедневный пинг, чтобы free-проект не засыпал
 supabase/          0001_games.sql — таблица games, RLS-политики, триггер updated_at;
                    0002_game_meta.sql — колонки release_year и steam_app_id;
@@ -501,6 +505,18 @@ supabase/          0001_games.sql — таблица games, RLS-политики
   `https://www.kinopoisk.ru/film/435/` — id извлечётся сам. Поле пустое — кнопка
   открывает поиск Кинопоиска по названию и году, так что старые записи тоже
   кликабельны. TMDB остаётся только источником метаданных и зрителю не виден.
+- Поле «Кинопоиск» **заполняется само**: выбрали фильм в подсказках TMDB — форма
+  запросила `GET /api/kinopoisk?tmdbId=…` и подставила id (`api/kinopoisk.js` →
+  `api/_kinopoiskClient.js`). Источник — Wikidata (SPARQL, свойства `P4947`
+  «TMDB movie ID» → `P2603` «Kinopoisk film ID»), поэтому **ключи не нужны**:
+  запросы редкие, по одному на карточку. Найденные связки кешируются на CDN
+  неделю, «не найдено» — на сутки. Для редких и совсем новых фильмов связки
+  может не быть — тогда id остаётся пустым и работает поиск; при желании id
+  вписывается вручную. При открытии старой карточки id подтягивается
+  автоматически и сохраняется вместе с записью.
+- В `npm run dev` `/api/kinopoisk` обслуживает middleware `kinopoiskDevApi` из
+  `vite.config.js`; если `query.wikidata.org` не открывается из вашей сети,
+  запрос повторяется через прод (`DEV_API_FALLBACK`).
 
 ## Афиши и прокси картинок
 

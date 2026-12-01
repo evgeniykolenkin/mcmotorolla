@@ -11,16 +11,18 @@ const SITE = 'https://www.kinopoisk.ru'
 
 /**
  * '435' → 435, 'https://www.kinopoisk.ru/film/435/?ref=1' → 435.
+ * Понимает и адреса сериалов (/series/435/): id у Кинопоиска общий.
  * Пустая строка, мусор и нули → null.
  */
 export function parseKinopoiskId(value) {
   const text = String(value ?? '').trim()
   if (!text) return null
 
-  const match = text.match(/\d{1,9}/)
-  if (!match) return null
+  const fromUrl = text.match(/(?:film|series)\/(\d{1,9})/i)
+  const digits = fromUrl ? fromUrl[1] : text.match(/\d{1,9}/)?.[0]
+  if (!digits) return null
 
-  const id = Number(match[0])
+  const id = Number(digits)
   return Number.isInteger(id) && id > 0 ? id : null
 }
 

@@ -307,7 +307,7 @@ const movies = {
       `«${title}» исчезнет из дневника. Действие необратимо.`,
     kinopoiskLabel: 'Кинопоиск',
     kinopoiskHint:
-      'ID фильма или ссылка вида https://www.kinopoisk.ru/film/435/ — без неё кнопка ведёт на поиск'
+      'Заполнится само, когда выберете фильм в подсказках TMDB. Можно исправить: ID или ссылка вида https://www.kinopoisk.ru/film/435/ — без ID кнопка ведёт на поиск'
   },
   metadata: {
     provider: 'tmdb',

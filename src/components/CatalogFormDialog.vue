@@ -16,9 +16,10 @@ import MarkdownText from './MarkdownText.vue'
 import { useCatalog } from '../composables/useCatalog'
 import { getMetadata, searchMetadata } from '../services/metadataClient'
 import { importCover, isExternalCover, isUploadAvailable, removeImage } from '../services/mediaRepo'
+import { lookupKinopoiskId } from '../services/kinopoiskClient'
 import { fromIsoDate, toIsoDate } from '../utils/format'
 import { imageSrc } from '../utils/imageSrc'
-import { parseKinopoiskId } from '../utils/kinopoisk'
+import { kinopoiskFilmUrl, parseKinopoiskId } from '../utils/kinopoisk'
 
 const visible = defineModel({ type: Boolean, default: false })
 const props = defineProps({
@@ -54,6 +55,9 @@ const saving = ref(false)
 /** Поле «Кинопоиск» показываем только там, где колонка объявлена в конфиге (фильмы). */
 const kinopoiskEnabled = computed(() => Boolean(props.catalog.columns?.kinopoiskId))
 
+const kinopoiskAuto = ref(false)
+const kinopoiskBusy = ref(false)
+
 /**
  * Принимает и голый ID, и ссылку с kinopoisk.ru: вставленная ссылка сразу
  * превращается в число, поэтому в БД всегда уходит целое или null.
@@ -62,8 +66,48 @@ const kinopoiskModel = computed({
   get: () => (form.kinopoiskId ? String(form.kinopoiskId) : ''),
   set: (value) => {
     form.kinopoiskId = parseKinopoiskId(value)
+    // ввели вручную — это уже не «определено автоматически»
+    kinopoiskAuto.value = false
   }
 })
+
+/** Ссылка на страницу фильма — для кнопки «Проверить» под полем. */
+const kinopoiskPreview = computed(() =>
+  form.kinopoiskId ? kinopoiskFilmUrl(form.kinopoiskId) : ''
+)
+
+/**
+ * Ищет Kinopoisk id по TMDB id и подставляет в поле: владельцу не нужно
+ * открывать Кинопоиск и копировать число. Ответ отдаёт /api/kinopoisk
+ * (Wikidata). Ошибки не показываем — без id кнопка на странице фильма
+ * ведёт на поиск по названию и году.
+ */
+let kinopoiskRequest = 0
+
+async function fillKinopoiskId(tmdbId) {
+  if (!kinopoiskEnabled.value) return
+
+  const id = Number(tmdbId)
+  if (!Number.isInteger(id) || id <= 0) return
+  if (form.kinopoiskId) return
+
+  const ticket = ++kinopoiskRequest
+  kinopoiskBusy.value = true
+
+  try {
+    const found = await lookupKinopoiskId(id)
+    // пока ждали, могли выбрать другой фильм — чужой id не подставляем
+    if (ticket !== kinopoiskRequest) return
+    if (Number(form.externalId) !== id) return
+
+    if (found) {
+      form.kinopoiskId = found
+      kinopoiskAuto.value = true
+    }
+  } finally {
+    if (ticket === kinopoiskRequest) kinopoiskBusy.value = false
+  }
+}
 
 const errors = reactive({
   title: '',
@@ -229,8 +273,13 @@ async function onPickMetadata(event) {
     if (metadata.duration) form.duration = metadata.duration
     if (metadata.category) form.category = metadata.category
     form.externalId = metadata.externalId
-    // выбрали другой фильм — старый id Кинопоиска к нему уже не относится
-    if (kinopoiskEnabled.value) form.kinopoiskId = null
+    // выбрали другой фильм — старый id Кинопоиска к нему уже не относится;
+    // новый подставится сам, не ждём его: поля TMDB уже заполнены выше
+    if (kinopoiskEnabled.value) {
+      form.kinopoiskId = null
+      kinopoiskAuto.value = false
+      fillKinopoiskId(metadata.externalId)
+    }
     coverFailed.value = false
   } catch (error) {
     if (error?.name === 'AbortError') return
@@ -249,6 +298,10 @@ function clearCover() {
 function fillForm() {
   resetErrors()
   suggestions.value = []
+  // старые ответы автоподстановки Кинопоиска больше не нужны
+  kinopoiskRequest += 1
+  kinopoiskBusy.value = false
+  kinopoiskAuto.value = false
   metadataError.value = ''
   coverFailed.value = false
   lastQuery = ''
@@ -275,6 +328,11 @@ function fillForm() {
     finishedAt: dateUnknown ? null : fromIsoDate(props.item.finishedAt),
     dateUnknown
   })
+
+  // у старой записи id Кинопоиска может не быть — подтянем по TMDB id
+  if (kinopoiskEnabled.value && !form.kinopoiskId && form.externalId) {
+    fillKinopoiskId(form.externalId)
+  }
 }
 
 watch(visible, (open) => {
@@ -479,10 +537,18 @@ async function submit() {
         <InputText
           id="catalog-kinopoisk"
           v-model="kinopoiskModel"
-          placeholder="ID или ссылка на kinopoisk.ru"
+          placeholder="Найдётся автоматически"
           fluid
         />
-        <small class="field__hint muted">{{ catalog.form.kinopoiskHint }}</small>
+        <small v-if="form.kinopoiskId" class="field__hint muted">
+          <template v-if="kinopoiskAuto">ID определён автоматически.</template>
+          <template v-else>ID сохранён.</template>
+          <a :href="kinopoiskPreview" target="_blank" rel="noopener">Проверить страницу ↗</a>
+        </small>
+        <small v-else-if="kinopoiskBusy" class="field__hint muted">
+          Ищу фильм на Кинопоиске…
+        </small>
+        <small v-else class="field__hint muted">{{ catalog.form.kinopoiskHint }}</small>
       </div>
 
       <div class="field">
