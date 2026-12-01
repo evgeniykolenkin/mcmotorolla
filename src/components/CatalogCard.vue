@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import Tag from 'primevue/tag'
 import RatingBadge from './RatingBadge.vue'
 import StatusBadge from './StatusBadge.vue'
+import { imageSrc } from '../utils/imageSrc'
 
 const props = defineProps({
   catalog: { type: Object, required: true },
@@ -46,7 +47,7 @@ const durationLabel = computed(() =>
       <div class="catalog-card__cover">
         <img
           v-if="item.coverUrl"
-          :src="item.coverUrl"
+          :src="imageSrc(item.coverUrl)"
           :alt="item.title"
           loading="lazy"
           class="catalog-card__image"
@@ -89,7 +90,7 @@ const durationLabel = computed(() =>
       <div class="catalog-row__cover">
         <img
           v-if="item.coverUrl"
-          :src="item.coverUrl"
+          :src="imageSrc(item.coverUrl)"
           :alt="item.title"
           loading="lazy"
           class="catalog-row__image"

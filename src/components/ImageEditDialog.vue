@@ -7,6 +7,7 @@ import SelectButton from 'primevue/selectbutton'
 import { useSiteContent } from '../composables/useSiteContent'
 import { BG_POSITIONS, getByPath, normalizeBgPosition } from '../config/content'
 import { compressImage, formatBytes } from '../utils/image'
+import { imageSrc } from '../utils/imageSrc'
 import { isUploadAvailable, removeImage, uploadImage } from '../services/mediaRepo'
 
 /**
@@ -404,7 +405,7 @@ function savePosition(position) {
       >
         <img
           v-if="previewUrl"
-          :src="previewUrl"
+          :src="imageSrc(previewUrl)"
           alt=""
           class="image-edit__image"
           :style="props.positionKey ? { objectPosition: currentPosition } : undefined"
@@ -432,7 +433,7 @@ function savePosition(position) {
         <div ref="cropBox" class="image-edit__crop-box">
           <img
             ref="cropImage"
-            :src="previewUrl"
+            :src="imageSrc(previewUrl)"
             alt=""
             class="image-edit__crop-image"
             @load="onCropImageLoad"

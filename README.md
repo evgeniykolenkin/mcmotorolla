@@ -101,6 +101,7 @@ cp .env.example .env.local   # Windows: Copy-Item .env.example .env.local
 | `VITE_OWNER_PASSWORD` | только для локального режима (когда Supabase не настроен) |
 | `TMDB_API_KEY` | серверный ключ TMDB для автозаполнения фильмов (без `VITE_`, в бандл не попадает) |
 | `TMDB_READ_ACCESS_TOKEN` | альтернатива `TMDB_API_KEY`: read access token TMDB (тоже только на сервере) |
+| `DEV_API_FALLBACK` | только для `npm run dev`: адрес прода, через который dev-сервер повторяет запросы к `image.tmdb.org` и `api.themoviedb.org`, если локальная сеть их режет |
 
 Если `VITE_OWNER_EMAIL` пуст, форма входа дополнительно спросит email. После правки
 `.env.local` перезапустите `npm run dev`: Vite читает переменные окружения при старте
@@ -152,14 +153,18 @@ cp .env.example .env.local   # Windows: Copy-Item .env.example .env.local
 `supabase/0003_site_settings_and_media.sql` создаёт публичный бакет `media` (лимит 5 МБ на
 файл, типы `image/jpeg`, `image/png`, `image/webp`, `image/avif`) и четыре политики на
 `storage.objects`: читают все, загружает, перезаписывает и удаляет только вошедший
-владелец — и только в папках `avatar/` и `hero/`.
+владелец — и только в папках `avatar/`, `hero/` и `posters/` (папка афиш добавляется
+скриптом `0008_media_posters.sql`).
 
 - Если бакет не появился в **Storage**, создайте его вручную (`media`, Public) и добавьте
-  политики из конца `0003`-скрипта.
-- Free-тариф: 1 ГБ Storage и 5 ГБ трафика в месяц. Аватар и два фона по ~200 КБ плюс годовое
-  кеширование в браузере (`cacheControl` 1 год) укладываются в лимиты с запасом.
-- Сжатие делается в браузере до загрузки: аватар до 512 px, фон до 1920 px, WebP. Файл
-  с телефона на 4 МБ превращается в ~200 КБ, поэтому телефонный интернет не страдает.
+  политики из конца `0003`-скрипта; для афиш затем примените `0008`.
+- Free-тариф: 1 ГБ Storage и 5 ГБ трафика в месяц. Аватар и два фона по ~200 КБ плюс
+  афиши по ~80–150 КБ укладываются в лимиты с запасом.
+- Сжатие делается в браузере до загрузки: аватар до 512 px, фон до 1920 px, афиша до
+  700 px, WebP. Файл с телефона на 4 МБ превращается в ~200 КБ, поэтому телефонный
+  интернет не страдает.
+- Афиша из TMDB при сохранении фильма копируется в `posters/` (см. «Афиши и прокси
+  картинок»): после этого она не зависит от доступности `image.tmdb.org`.
 
 ### Что защищено и как
 
@@ -377,11 +382,12 @@ src/
                   тёмная/светлая тема, markdown; catalog-form.css и admin-catalog.css —
                   общие стили формы и таблицы каталога
   utils/          slugify, format (даты, оценки, статусы, цвета), image (сжатие),
-                  markdown (рендер)
+                  imageSrc (ссылки картинок через /api/image), markdown (рендер)
   views/          CatalogView/CatalogDetailView (общее ядро), HomeView/GameView,
                   MoviesView/MovieView, AdminView, NotFoundView
 api/               _steamClient.js + steam.js — /api/steam;
-                  _tmdbClient.js + tmdb.js — /api/tmdb (ключ только на сервере)
+                  _tmdbClient.js + tmdb.js — /api/tmdb (ключ только на сервере);
+                  _imageProxy.js + image.js — /api/image (прокси картинок с CDN)
 .github/workflows/ supabase-keepalive.yml — ежедневный пинг, чтобы free-проект не засыпал
 supabase/          0001_games.sql — таблица games, RLS-политики, триггер updated_at;
                    0002_game_meta.sql — колонки release_year и steam_app_id;
@@ -390,6 +396,7 @@ supabase/          0001_games.sql — таблица games, RLS-политики
                    0005_optional_completed_at.sql — nullable completed_at;
                    0006_movies.sql — таблица movies, RLS, индексы и гранты;
                    0007_comments_targets.sql — comments.movie_id и общие правила;
+                   0008_media_posters.sql — папка posters/ в бакете media;
                    cleanup_demo_games.sql — разовое удаление старого демо-набора
 ```
 
@@ -482,6 +489,34 @@ supabase/          0001_games.sql — таблица games, RLS-политики
 - Без ключа форма остаётся рабочей: все поля можно заполнить вручную, а при
   попытке поиска появится понятное сообщение.
 - Ответы кешируются: на CDN Vercel — сутки, в браузере — 10 минут.
+- Постер приходит ссылкой на `image.tmdb.org`, но при сохранении фильма он
+  копируется в Supabase Storage — см. «Афиши и прокси картинок».
+
+## Афиши и прокси картинок
+
+`image.tmdb.org` (и часть игровых CDN) доступны не из всех сетей: в РФ соединение
+рвётся по IP, поэтому афиша «то есть, то нет». Проблема решена с двух сторон:
+
+- **Прокси** — `GET /api/image?src=…` (`api/image.js` + `api/_imageProxy.js`).
+  Сервер Vercel скачивает картинку и отдаёт её с нашего домена с кешем на год
+  (`immutable`), поэтому повторных запросов к чужому CDN почти нет. Открытым
+  прокси он не является: только HTTPS, только хосты из `ALLOWED_HOSTS`
+  (`image.tmdb.org`, `*.steamstatic.com`), только `image/*`, не больше 8 МБ и
+  таймаут 8 секунд.
+- **Копия в Storage** — при сохранении записи в `/admin` внешняя афиша скачивается,
+  сжимается до 700 px в WebP и кладётся в `media/posters/` (`importCover()` в
+  `src/services/mediaRepo.js`). В базе остаётся уже наш адрес, поэтому картинка
+  видна из любой сети и не тратит трафик чужого CDN. Нужен `0008_media_posters.sql`.
+
+Клиенту не важно, откуда картинка: `imageSrc()` из `src/utils/imageSrc.js`
+подменяет ссылки на известные CDN путём `/api/image?src=…`, а остальные адреса
+(Supabase Storage, `data:`, `blob:`, относительные пути) отдаёт как есть.
+
+В `npm run dev` прокси обслуживает middleware `imageDevApi` из `vite.config.js`.
+Если сеть режет CDN и локально, задайте в `.env.local`
+`DEV_API_FALLBACK=https://mcmotorolla.vercel.app` — middleware повторит запрос
+через прод (то же работает для `/api/tmdb`, чтобы автозаполнение жило локально).
+Фолбэк требует, чтобы прод уже был задеплоен с `api/image.js`.
 
 ## Репозиторий и автодеплой
 

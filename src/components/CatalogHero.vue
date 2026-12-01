@@ -6,6 +6,7 @@ import { useToast } from 'primevue/usetoast'
 import EditableText from './EditableText.vue'
 import ImageEditDialog from './ImageEditDialog.vue'
 import HeroButtonDialog from './HeroButtonDialog.vue'
+import { imageSrc } from '../utils/imageSrc'
 import { useAuth } from '../composables/useAuth'
 import { useSiteContent } from '../composables/useSiteContent'
 import {
@@ -131,7 +132,7 @@ function onButtonRemoved(label) {
       v-if="heroBg"
       class="hero__bg"
       :class="{ 'hero__bg--ready': heroBgReady }"
-      :src="heroBg"
+      :src="imageSrc(heroBg)"
       :style="{ objectPosition: heroPosition }"
       alt=""
       decoding="async"

@@ -6,6 +6,7 @@ import RatingBadge from './RatingBadge.vue'
 import MarkdownText from './MarkdownText.vue'
 import { useAuth } from '../composables/useAuth'
 import { ratingTone } from '../utils/format'
+import { imageSrc } from '../utils/imageSrc'
 
 const props = defineProps({
   catalog: { type: Object, required: true },
@@ -46,7 +47,7 @@ const initials = computed(() =>
     <div class="detail__cover surface">
       <img
         v-if="item.coverUrl"
-        :src="item.coverUrl"
+        :src="imageSrc(item.coverUrl)"
         :alt="item.title"
         class="detail__image"
       />

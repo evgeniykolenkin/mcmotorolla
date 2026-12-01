@@ -1,6 +1,25 @@
 import { isSupabaseConfigured, supabase } from './supabaseClient'
+import { compressImage } from '../utils/image'
+import { imageSrc } from '../utils/imageSrc'
 
 const BUCKET = 'media'
+
+/**
+ * Внешние CDN, обложки которых копируются в наш Storage при сохранении:
+ * `image.tmdb.org` доступен не из всех сетей, поэтому афиша переезжает
+ * в Supabase и больше ни от чьего CDN не зависит.
+ */
+const EXTERNAL_COVER_HOSTS = new Set(['image.tmdb.org'])
+
+/** Ссылка ведёт на внешний CDN, который стоит скопировать в Storage? */
+export function isExternalCover(url) {
+  try {
+    const parsed = new URL(String(url ?? ''))
+    return /^https?:$/.test(parsed.protocol) && EXTERNAL_COVER_HOSTS.has(parsed.hostname.toLowerCase())
+  } catch {
+    return false
+  }
+}
 
 /** В локальном режиме грузить некуда — остаётся вставить ссылку на картинку. */
 export const isUploadAvailable = isSupabaseConfigured
@@ -46,7 +65,7 @@ function randomName(blob) {
 
 /**
  * Загружает сжатый блоб в бакет media.
- * folder — 'avatar' или 'hero' (эти папки разрешены политиками Storage).
+ * folder — 'avatar', 'hero' или 'posters' (эти папки разрешены политиками Storage).
  */
 export async function uploadImage(blob, folder = 'hero') {
   if (!isSupabaseConfigured) {
@@ -64,6 +83,32 @@ export async function uploadImage(blob, folder = 'hero') {
 
   const { data } = supabase.storage.from(BUCKET).getPublicUrl(path)
   return { url: data.publicUrl, path }
+}
+
+/**
+ * Копирует внешнюю обложку в наш Storage: скачивает её через прокси
+ * (`/api/image`, у сервера доступ к CDN есть), сжимает в WebP и кладёт
+ * в папку posters. Так афиши перестают зависеть от доступности чужого CDN.
+ * Возвращает { url, path } или null, если копировать нечего.
+ */
+export async function importCover(url, { folder = 'posters', maxWidth = 700 } = {}) {
+  if (!isSupabaseConfigured || !isExternalCover(url)) return null
+
+  const response = await fetch(imageSrc(url))
+  if (!response.ok) throw new Error('Не удалось скачать обложку с внешнего CDN')
+
+  const blob = await response.blob()
+  if (!String(blob.type ?? '').startsWith('image/')) {
+    throw new Error('Внешний CDN вернул не картинку')
+  }
+
+  const compressed = await compressImage(blob, {
+    maxWidth,
+    maxHeight: Math.round(maxWidth * 1.6),
+    quality: 0.85
+  })
+
+  return uploadImage(compressed, folder)
 }
 
 /** Удаляет файл, если ссылка ведёт в наш бакет. Ошибки не критичны. */

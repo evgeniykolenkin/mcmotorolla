@@ -1,12 +1,17 @@
 <script setup>
+import { computed } from 'vue'
 import Skeleton from 'primevue/skeleton'
+import { imageSrc } from '../utils/imageSrc'
 
-defineProps({
+const props = defineProps({
   src: { type: String, default: '' },
   alt: { type: String, default: '' },
   /** Настройки сайта ещё грузятся — рисуем скелетон вместо градиентной заглушки. */
   loading: { type: Boolean, default: false }
 })
+
+// Аватарка живёт в Supabase Storage, но её могли вставить и внешней ссылкой
+const imageUrl = computed(() => imageSrc(props.src))
 </script>
 
 <template>
@@ -18,7 +23,7 @@ defineProps({
     border-radius="calc(var(--avatar-size, 40px) * 0.32)"
   />
   <span v-else class="avatar" :class="{ 'avatar--empty': !src }">
-    <img v-if="src" :src="src" :alt="alt" class="avatar__image" />
+    <img v-if="src" :src="imageUrl" :alt="alt" class="avatar__image" />
     <span v-else class="avatar__initials">MC</span>
   </span>
 </template>

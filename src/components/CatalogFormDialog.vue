@@ -15,7 +15,9 @@ import RatingInput from './RatingInput.vue'
 import MarkdownText from './MarkdownText.vue'
 import { useCatalog } from '../composables/useCatalog'
 import { getMetadata, searchMetadata } from '../services/metadataClient'
+import { importCover, isExternalCover, isUploadAvailable, removeImage } from '../services/mediaRepo'
 import { fromIsoDate, toIsoDate } from '../utils/format'
+import { imageSrc } from '../utils/imageSrc'
 
 const visible = defineModel({ type: Boolean, default: false })
 const props = defineProps({
@@ -299,19 +301,55 @@ function validate() {
   return !errors.title && !errors.rating && !errors.releaseYear && !errors.duration
 }
 
+/**
+ * Внешняя афиша (TMDB) копируется в Supabase Storage при сохранении: так
+ * картинка больше не зависит от доступности чужого CDN. Если скопировать
+ * не удалось, сохраняем внешнюю ссылку — её отдаст прокси /api/image.
+ * Возвращает адрес загруженного файла или ''.
+ */
+async function localizeCover() {
+  if (!isUploadAvailable || !isExternalCover(form.coverUrl)) return ''
+
+  try {
+    const uploaded = await importCover(form.coverUrl)
+    if (!uploaded?.url) return ''
+
+    form.coverUrl = uploaded.url
+    coverFailed.value = false
+    return uploaded.url
+  } catch (error) {
+    console.warn('[cover] не удалось скопировать в Storage:', error?.message)
+    return ''
+  }
+}
+
 async function submit() {
   if (!validate()) return
 
   saving.value = true
+  const previousCover = props.item?.coverUrl ?? ''
+  const originalCover = form.coverUrl
+  let uploadedCover = ''
   try {
+    uploadedCover = await localizeCover()
+
     const { dateUnknown, ...payload } = form
     const saved = await save({
       ...payload,
       finishedAt: dateUnknown ? null : toIsoDate(form.finishedAt) || null
     })
+
+    // старый файл в Storage больше не нужен (для внешней ссылки — no-op)
+    if (previousCover && previousCover !== saved.coverUrl) removeImage(previousCover)
+
     emit('saved', saved, isEdit.value)
     visible.value = false
   } catch (err) {
+    // сохранение не удалось — свежая копия в Storage осталась бы бесхозной
+    if (uploadedCover) {
+      removeImage(uploadedCover)
+      form.coverUrl = originalCover
+    }
     errors.general = err?.message ?? 'Не удалось сохранить запись'
   } finally {
     saving.value = false
@@ -351,7 +389,7 @@ async function submit() {
             <div class="metadata-option">
               <img
                 v-if="option.image"
-                :src="option.image"
+                :src="imageSrc(option.image)"
                 alt=""
                 class="metadata-option__image"
                 loading="lazy"
@@ -467,7 +505,7 @@ async function submit() {
           <div class="cover-preview" :class="{ 'cover-preview--empty': !form.coverUrl }">
             <img
               v-if="form.coverUrl && !coverFailed"
-              :src="form.coverUrl"
+              :src="imageSrc(form.coverUrl)"
               :alt="form.title || catalog.form.coverAlt"
               class="cover-preview__image"
               @error="coverFailed = true"
