@@ -70,8 +70,28 @@ const router = createRouter({
   routes,
   scrollBehavior(to, from, savedPosition) {
     if (savedPosition) return savedPosition
-    if (to.hash) return { el: to.hash, behavior: 'smooth' }
-    return { top: 0 }
+
+    const hash = String(to.hash ?? '')
+    if (!hash) return { top: 0 }
+
+    // К комментарию из уведомления элемента может ещё не быть: строки
+    // приходят запросом уже после смены маршрута, а нужная бывает и вовсе не
+    // на первой странице. Поэтому селектор отдаём роутеру только когда
+    // элемент реально в DOM — иначе он пишет warning «Couldn't find element».
+    // Прокрутку к комментарию всё равно делает сама страница материала через
+    // scrollIntoView, когда данные отрисовались.
+    //
+    // Ищем через getElementById, а не querySelector: id комментария — UUID и
+    // может начинаться с цифры, для CSS-селектора это невалидный идентификатор.
+    const target =
+      hash.length > 1 ? document.getElementById(hash.slice(1)) : null
+    if (target) return { el: target, behavior: 'smooth' }
+
+    // Пока элемента нет, внутри той же страницы позицию не трогаем: иначе
+    // пользователь «прыгает» в начало и обратно. При переходе с другой
+    // страницы показываем начало материала, чтобы не унаследовать прокрутку.
+    const samePage = to.name === from.name && to.params.slug === from.params.slug
+    return samePage ? false : { top: 0 }
   }
 })
 

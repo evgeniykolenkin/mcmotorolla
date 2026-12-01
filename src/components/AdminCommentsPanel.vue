@@ -14,6 +14,7 @@ import EmptyState from "./EmptyState.vue";
 import { commentsRepository } from "../services/commentsRepository";
 import { useAdminTableScroll } from "../composables/useAdminTableScroll";
 import { useCommentNotifications } from "../composables/useCommentNotifications";
+import { useCommentsProbe } from "../composables/useCommentsProbe";
 import { requestCommentFocus } from "../composables/useCommentFocus";
 import { formatDateTime, formatRelativeTime } from "../utils/format";
 
@@ -28,12 +29,28 @@ import { formatDateTime, formatRelativeTime } from "../utils/format";
  * способом, что и уведомление в шапке. Комментарии к черновикам тоже попадают
  * в список: их видит только владелец (RLS), и именно они чаще всего требуют
  * внимания до публикации.
+ *
+ * Новые комментарии панель не вынюхивает сама: таймер (раз в две минуты, один
+ * крошечный запрос — время самой свежей строки, а не весь фид) живёт в общем
+ * пробнике `useCommentsProbe`. По его сигналу обновляются и список здесь, и
+ * счётчик в шапке — одним тиком, поэтому плашка «появились новые» и бейдж
+ * колокольчика не расходятся по времени. Если пользователь смотрит первую
+ * страницу без поиска и фильтра, список тихо перезапрашивается (без маски
+ * загрузки и без сброса прокрутки). В остальных случаях — на странице дальше
+ * первой, в поиске или в фильтре — тихо подменять строки нельзя: это сдвинет
+ * то, что человек читает. Тогда появляется плашка «новые комментарии» и
+ * подсвечивается кнопка «Обновить».
  */
 const router = useRouter();
 const confirm = useConfirm();
 const toast = useToast();
 const { markSeen, refresh: refreshNotifications, isNew } =
   useCommentNotifications();
+const {
+  latestAt,
+  start: startProbe,
+  stop: stopProbe,
+} = useCommentsProbe();
 
 const TYPE_OPTIONS = [
   { label: "Все", value: "all" },
@@ -50,7 +67,12 @@ const items = ref([]);
 const total = ref(0);
 const counts = ref({ games: 0, movies: 0 });
 const loading = ref(false);
+// Тихое обновление: список уже на экране, маску загрузки не показываем.
+const refreshing = ref(false);
 const error = ref("");
+// Самое свежее, что панель уже показала. Всё, что новее, — повод обновиться.
+const latestKnownAt = ref("");
+const pendingNew = ref(false);
 
 const {
   tableWrap,
@@ -65,10 +87,18 @@ const {
 } = useAdminTableScroll();
 
 let searchTimer = null;
+// Сброс фильтров из плашки «новые комментарии» уже сам перезагружает страницу:
+// флаг гасит лишний запрос через debounce.
+let skipFilterReload = false;
 
 const totalAll = computed(() => counts.value.games + counts.value.movies);
 const searchApplied = computed(
   () => targetType.value !== "all" || search.value.trim().length > 0,
+);
+// Тихо подменять строки можно только там, где пользователь ничего не читает
+// построчно: первая страница, без поиска и без фильтра.
+const canAutoRefresh = computed(
+  () => first.value === 0 && !searchApplied.value,
 );
 const emptyTitle = computed(() =>
   searchApplied.value ? "Ничего не нашлось" : "Комментариев пока нет",
@@ -83,17 +113,42 @@ const confirmAction = {
   rejectProps: { label: "Отмена", severity: "secondary", outlined: true },
 };
 
-onMounted(loadAll);
+onMounted(() => {
+  loadAll();
+  // Таймер общий с колокольчиком: панель лишь подписывается на его сигнал.
+  startProbe();
+});
 
 onBeforeUnmount(() => {
   if (searchTimer) clearTimeout(searchTimer);
   searchTimer = null;
+  stopProbe();
+});
+
+// Сигнал пробника: в базе появилось что-то новее показанного. Колокольчик в этот
+// же момент перезапрашивает свой фид, поэтому бейдж и таблица меняются вместе.
+watch(latestAt, () => {
+  if (!latestAt.value) return;
+  if (
+    latestKnownAt.value &&
+    parseTime(latestAt.value) <= parseTime(latestKnownAt.value)
+  ) {
+    return;
+  }
+
+  if (canAutoRefresh.value) silentRefresh();
+  else pendingNew.value = true;
 });
 
 // Фильтр и поиск меняют первую страницу. Небольшая задержка на ввод, чтобы не
 // дёргать базу на каждую букву; переключение типа идёт через неё же — так
 // одновременное изменение обоих полей даёт один запрос, а не два.
 watch([targetType, search], () => {
+  if (skipFilterReload) {
+    skipFilterReload = false;
+    return;
+  }
+
   if (searchTimer) clearTimeout(searchTimer);
 
   searchTimer = setTimeout(() => {
@@ -103,11 +158,18 @@ watch([targetType, search], () => {
   }, SEARCH_DEBOUNCE_MS);
 });
 
-async function loadPage() {
-  if (!commentsRepository) return;
+async function loadPage({ silent = false } = {}) {
+  if (!commentsRepository) return false;
+  // Тихое обновление не должно ни наслаиваться на другое, ни спорить с явной
+  // загрузкой: иначе поздний ответ перезапишет более свежий.
+  if (silent && (loading.value || refreshing.value)) return false;
 
-  loading.value = true;
-  error.value = "";
+  if (silent) {
+    refreshing.value = true;
+  } else {
+    loading.value = true;
+    error.value = "";
+  }
 
   try {
     const page = await commentsRepository.listFeedPage({
@@ -119,12 +181,55 @@ async function loadPage() {
 
     items.value = page.items;
     total.value = page.total;
+    error.value = "";
+    pendingNew.value = false;
+
+    // Запоминаем верхнюю границу только у «честной» первой страницы: при
+    // поиске, фильтре или offset > 0 её первая строка не самая свежая в базе.
+    if (first.value === 0 && !searchApplied.value) {
+      rememberLatest(page.items);
+    } else {
+      // Пользователь только что сам обновил список в другом срезе — значит
+      // новые он «увидел» (или сознательно отложил). Иначе подсветка загоралась
+      // бы снова через две минуты на ровном месте. Запрос дешёвый (один created_at)
+      // и не задерживает отрисовку.
+      commentsRepository
+        .latestCreatedAt()
+        .then(rememberLatestAt)
+        .catch(() => {});
+    }
+
+    return true;
   } catch (err) {
-    error.value = err?.message ?? "Не удалось загрузить комментарии";
-    items.value = [];
-    total.value = 0;
+    // Неудачное тихое обновление не должно стирать уже показанный список.
+    if (!silent) {
+      error.value = err?.message ?? "Не удалось загрузить комментарии";
+      items.value = [];
+      total.value = 0;
+    }
+
+    return false;
   } finally {
-    loading.value = false;
+    if (silent) refreshing.value = false;
+    else loading.value = false;
+  }
+}
+
+function parseTime(value) {
+  const time = Date.parse(value ?? "");
+  return Number.isFinite(time) ? time : 0;
+}
+
+function rememberLatest(rows) {
+  rememberLatestAt(rows?.[0]?.createdAt);
+}
+
+// Сравниваем моменты времени, а не строки: формат created_at может прийти с
+// разной долготой долей секунды или со смещением, и «больше строкой» соврёт.
+function rememberLatestAt(value) {
+  const newest = String(value ?? "");
+  if (newest && parseTime(newest) > parseTime(latestKnownAt.value)) {
+    latestKnownAt.value = newest;
   }
 }
 
@@ -151,6 +256,32 @@ function onPage(event) {
 function onRefresh() {
   loadAll();
   refreshNotifications();
+}
+
+/**
+ * Плашка «появились новые»: показываем их, а не просто перерисовываем текущий
+ * контекст. Поиск и фильтр сбрасываются — иначе новый комментарий вполне может
+ * не попасть в выборку, и нажатие выглядело бы как «ничего не произошло».
+ * Обновить в текущем контексте можно кнопкой «Обновить» (она подсвечена).
+ */
+function showNew() {
+  const hadFilters = searchApplied.value;
+  pendingNew.value = false;
+  skipFilterReload = hadFilters;
+  targetType.value = "all";
+  search.value = "";
+  first.value = 0;
+  loadAll();
+  refreshNotifications();
+}
+
+/**
+ * Тихо перезапросить показанную страницу и счётчики по сигналу пробника.
+ * Маски загрузки нет: список уже на экране, а прокрутка сохраняется.
+ */
+async function silentRefresh() {
+  const ok = await loadPage({ silent: true });
+  if (ok) loadCounts();
 }
 
 function resetFilters() {
@@ -279,15 +410,33 @@ async function afterDelete() {
         </button>
       </span>
 
-      <Button
-        label="Обновить"
-        icon="pi pi-refresh"
-        severity="secondary"
-        outlined
-        :loading="loading"
-        @click="onRefresh"
-      />
+      <span class="comments-refresh" :class="{ 'is-stale': pendingNew }">
+        <Button
+          label="Обновить"
+          icon="pi pi-refresh"
+          severity="secondary"
+          outlined
+          :loading="loading"
+          @click="onRefresh"
+        />
+        <span
+          v-if="pendingNew"
+          class="comments-refresh__dot"
+          aria-hidden="true"
+        />
+      </span>
     </div>
+
+    <Button
+      v-if="pendingNew"
+      class="comments-new"
+      label="Появились новые комментарии — показать"
+      icon="pi pi-arrow-up"
+      severity="secondary"
+      outlined
+      size="small"
+      @click="showNew"
+    />
 
     <div
       v-if="items.length"
@@ -324,12 +473,8 @@ async function afterDelete() {
           <template #body="{ data }">
             <div class="cell-comment">
               <span class="cell-comment__text">{{ data.body }}</span>
-              <span
-                v-if="isNew(data) || data.parentId"
-                class="cell-comment__meta"
-              >
-                <Tag v-if="isNew(data)" value="новый" severity="success" />
-                <Tag v-if="data.parentId" value="ответ" severity="secondary" />
+              <span v-if="data.parentId" class="cell-comment__meta">
+                <Tag value="ответ" severity="secondary" />
               </span>
             </div>
           </template>
@@ -492,6 +637,66 @@ async function afterDelete() {
   color: var(--app-text);
 }
 
+/* Сигнал «в базе появилось новое, но тихо подменять список нельзя»:
+   подсвечиваем «Обновить» и добавляем точку, чтобы кнопку не пришлось искать. */
+.comments-refresh {
+  position: relative;
+  display: inline-flex;
+}
+
+.comments-refresh__dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--app-accent);
+  box-shadow: 0 0 0 2px var(--app-surface);
+  pointer-events: none;
+}
+
+.comments-refresh.is-stale :deep(.p-button.p-button-outlined) {
+  border-color: var(--app-accent);
+  color: var(--app-accent);
+  animation: comments-refresh-pulse 2.4s ease-in-out infinite;
+}
+
+.comments-new.comments-new {
+  align-self: flex-start;
+  max-width: 100%;
+  border-color: var(--app-accent);
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+  /* Подпись длинная: на узком экране переносим её, а не обрезаем. */
+  white-space: normal;
+  text-align: left;
+}
+
+.comments-new.comments-new:enabled:hover {
+  border-color: var(--app-accent);
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+  box-shadow: 0 0 0 2px var(--app-accent-soft);
+}
+
+@keyframes comments-refresh-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--app-accent-soft);
+  }
+
+  50% {
+    box-shadow: 0 0 0 4px var(--app-accent-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comments-refresh.is-stale :deep(.p-button.p-button-outlined) {
+    animation: none;
+  }
+}
+
 .cell-comment {
   display: flex;
   flex-direction: column;
@@ -511,8 +716,6 @@ async function afterDelete() {
 
 .cell-comment__meta {
   display: flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .admin-table :deep(.p-datatable-tbody > tr.is-new > td:first-child) {
