@@ -5,6 +5,7 @@ import Select from 'primevue/select'
 import { catalogSortOptions } from '../config/catalogs'
 import { useCatalog } from '../composables/useCatalog'
 import { useTypeToSearch } from '../composables/useTypeToSearch'
+import { CATALOG_SEARCH_MAX } from '../utils/catalogContext'
 
 const props = defineProps({
   catalog: { type: Object, required: true }
@@ -25,6 +26,7 @@ useTypeToSearch(searchInput, search)
         ref="searchInput"
         v-model="search"
         :placeholder="catalog.labels.searchPlaceholder"
+        :maxlength="CATALOG_SEARCH_MAX"
         class="toolbar__input"
         :aria-label="catalog.labels.searchAria"
       />

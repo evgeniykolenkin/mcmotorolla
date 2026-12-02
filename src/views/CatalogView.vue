@@ -1,6 +1,6 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
 import SelectButton from 'primevue/selectbutton'
@@ -14,17 +14,20 @@ import ScrollTopButton from '../components/ScrollTopButton.vue'
 import { getCatalog } from '../config/catalogs'
 import { useCatalog } from '../composables/useCatalog'
 import { useAuth } from '../composables/useAuth'
+import { applyCatalogContext, catalogContextQuery } from '../utils/catalogContext'
 
 const props = defineProps({
   catalogKey: { type: String, default: 'games' }
 })
 
+const route = useRoute()
 const router = useRouter()
 const catalog = getCatalog(props.catalogKey)
 const {
   filteredItems,
   stats,
   search,
+  sortBy,
   loading,
   loaded,
   error,
@@ -72,7 +75,55 @@ const resultsTitle = computed(() => {
 const resultsClass = computed(() => (viewMode.value === 'list' ? 'catalog-list' : 'card-grid'))
 const showViewToggle = computed(() => loaded.value && stats.value.count > 0)
 
-onMounted(ensureLoaded)
+// Контекст каталога живёт в адресе: перезагрузка, ссылка из мессенджера и
+// «Назад» из карточки возвращают тот же поиск и порядок, что видел пользователь.
+applyCatalogContext(route.query, catalog)
+
+watch(
+  () => route.query,
+  () => applyCatalogContext(route.query, catalog)
+)
+
+// Тем же контекстом делятся ссылки карточек — иначе лента «Дальше по подборке»
+// на странице записи не узнает, в каком порядке показывать соседей.
+const detailContext = computed(() =>
+  catalogContextQuery({ search: search.value, sortBy: sortBy.value })
+)
+
+const CONTEXT_SYNC_DELAY = 250
+let contextTimer = null
+
+function writeContext() {
+  const next = catalogContextQuery({ search: search.value, sortBy: sortBy.value })
+  const current = route.query
+  const currentSort = typeof current.sort === 'string' ? current.sort : ''
+  const currentQ = typeof current.q === 'string' ? current.q : ''
+
+  if (currentSort === (next.sort ?? '') && currentQ === (next.q ?? '')) return
+
+  router
+    .replace({
+      name: route.name ?? catalog.routes.list,
+      params: route.params,
+      query: next
+    })
+    .catch(() => {
+      /* навигацию отменил следующий переход — адрес обновит он */
+    })
+}
+
+// Поиск набирается посимвольно — не дёргаем роутер на каждую букву.
+watch([search, sortBy], () => {
+  clearTimeout(contextTimer)
+  contextTimer = setTimeout(writeContext, CONTEXT_SYNC_DELAY)
+})
+
+onBeforeUnmount(() => clearTimeout(contextTimer))
+
+onMounted(() => {
+  ensureLoaded()
+  writeContext()
+})
 
 function openCreate() {
   router.push({ name: 'admin', query: { tab: catalog.admin.tab, create: '1' } })
@@ -133,6 +184,7 @@ function openCreate() {
           :catalog="catalog"
           :item="item"
           :layout="viewMode"
+          :context="detailContext"
         />
       </div>
 

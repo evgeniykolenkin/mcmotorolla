@@ -19,18 +19,7 @@ function statusRank(item, catalog) {
   return index === -1 ? options.length : index
 }
 
-function createStore(catalog) {
-  const repository = catalogRepositories[catalog.key]
-  const items = ref([])
-  const loading = ref(false)
-  const loaded = ref(false)
-  const error = ref(null)
-
-  const search = ref('')
-  const sortBy = ref('added')
-  // Фильтр категории пока скрыт в интерфейсе, но логика общая для каталогов
-  const category = ref(ALL_CATEGORIES)
-
+function createSorters(catalog) {
   function byRecent(a, b) {
     const byDate = String(b.finishedAt || '').localeCompare(String(a.finishedAt || ''))
     if (byDate) return byDate
@@ -43,7 +32,7 @@ function createStore(catalog) {
     return byRecent(a, b)
   }
 
-  const sorters = {
+  return {
     added: byCreated,
     recent: byRecent,
     rating: (a, b) => b.rating - a.rating || byRecent(a, b),
@@ -51,6 +40,31 @@ function createStore(catalog) {
     status: (a, b) =>
       statusRank(a, catalog) - statusRank(b, catalog) || byRecent(a, b)
   }
+}
+
+/**
+ * Сортировка произвольного списка тем же порядком, что и в каталоге.
+ * Нужна страницам, которые строят подборку из своего пула записей
+ * (например, лента «Дальше по подборке» на карточке).
+ */
+export function sortCatalogItems(items, sortBy, catalog) {
+  const sorters = createSorters(catalog)
+  return [...items].sort(sorters[sortBy] ?? sorters.recent)
+}
+
+function createStore(catalog) {
+  const repository = catalogRepositories[catalog.key]
+  const items = ref([])
+  const loading = ref(false)
+  const loaded = ref(false)
+  const error = ref(null)
+
+  const search = ref('')
+  const sortBy = ref('added')
+  // Фильтр категории пока скрыт в интерфейсе, но логика общая для каталогов
+  const category = ref(ALL_CATEGORIES)
+
+  const sorters = createSorters(catalog)
 
   // Номер последнего запроса: медленный ответ не должен перетирать свежий.
   let requestId = 0
@@ -104,7 +118,7 @@ function createStore(catalog) {
   })
 
   // В админке — по дате просмотра/прохождения: записи без даты в конце.
-  const allItems = computed(() => [...items.value].sort(byRecent))
+  const allItems = computed(() => sortCatalogItems(items.value, 'recent', catalog))
 
   const stats = computed(() => {
     const published = publishedItems.value
@@ -166,6 +180,7 @@ function createStore(catalog) {
     sortBy,
     category,
     categories,
+    publishedItems,
     filteredItems,
     allItems,
     stats,

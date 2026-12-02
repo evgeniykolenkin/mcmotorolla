@@ -105,7 +105,12 @@ const games = {
     total: (count) => `Всего игр: ${count}`,
     found: (total, found) => `${total} · найдено: ${found}`,
     noResultsTitle: 'Ничего не нашлось',
-    noResultsText: 'Попробуй изменить запрос или сбросить поиск.'
+    noResultsText: 'Попробуй изменить запрос или сбросить поиск.',
+    upNext: {
+      title: 'Дальше по подборке',
+      all: 'Все игры',
+      aria: 'Следующие игры'
+    }
   },
   category: {
     label: 'Платформа',
@@ -248,7 +253,12 @@ const movies = {
     total: (count) => `Всего фильмов: ${count}`,
     found: (total, found) => `${total} · найдено: ${found}`,
     noResultsTitle: 'Ничего не нашлось',
-    noResultsText: 'Попробуй изменить запрос или сбросить поиск.'
+    noResultsText: 'Попробуй изменить запрос или сбросить поиск.',
+    upNext: {
+      title: 'Дальше по подборке',
+      all: 'Все фильмы',
+      aria: 'Следующие фильмы'
+    }
   },
   category: {
     label: 'Режиссёр',

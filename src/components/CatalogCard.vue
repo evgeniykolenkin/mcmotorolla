@@ -5,6 +5,7 @@ import Tag from 'primevue/tag'
 import RatingBadge from './RatingBadge.vue'
 import StatusBadge from './StatusBadge.vue'
 import { imageSrc } from '../utils/imageSrc'
+import { initialsFromTitle } from '../utils/format'
 
 const props = defineProps({
   catalog: { type: Object, required: true },
@@ -14,19 +15,13 @@ const props = defineProps({
     type: String,
     default: 'grid',
     validator: (value) => ['grid', 'list'].includes(value)
-  }
+  },
+  // Контекст каталога (поиск и сортировка) — уезжает в ссылку вместе с карточкой,
+  // чтобы на странице записи работала лента «Дальше по подборке».
+  context: { type: Object, default: () => ({}) }
 })
 
-const initials = computed(() =>
-  props.item.title
-    .replace(/[^\p{L}\p{N}\s]/gu, '')
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0])
-    .join('')
-    .toUpperCase()
-)
+const initials = computed(() => initialsFromTitle(props.item.title))
 
 const completionLabel = computed(() =>
   props.catalog.date.statusLabel(props.item.status, props.item.finishedAt)
@@ -39,7 +34,7 @@ const durationLabel = computed(() =>
 
 <template>
   <RouterLink
-    :to="{ name: catalog.routes.detail, params: { slug: item.slug } }"
+    :to="{ name: catalog.routes.detail, params: { slug: item.slug }, query: context }"
     class="catalog-card surface"
     :class="`catalog-card--${layout}`"
   >

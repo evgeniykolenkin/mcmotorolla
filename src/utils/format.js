@@ -163,6 +163,21 @@ export function statusTone(
 }
 
 /**
+ * Инициалы для заглушки обложки: «Elden Ring» → «ER».
+ * Кириллица, латиница и цифры сохраняются, остальные символы отбрасываются.
+ */
+export function initialsFromTitle(title) {
+  return String(title ?? '')
+    .replace(/[^\p{L}\p{N}\s]/gu, '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0])
+    .join('')
+    .toUpperCase()
+}
+
+/**
  * Цветовая шкала оценки 1–10.
  * tone — суффикс для CSS-класса, label — текстовое пояснение.
  */

@@ -7,11 +7,13 @@ import Button from 'primevue/button'
 import Skeleton from 'primevue/skeleton'
 import Message from 'primevue/message'
 import CatalogDetail from '../components/CatalogDetail.vue'
+import CatalogUpNext from '../components/CatalogUpNext.vue'
 import CommentsSection from '../components/CommentsSection.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { getCatalog } from '../config/catalogs'
 import { useCatalog } from '../composables/useCatalog'
 import { useAuth } from '../composables/useAuth'
+import { applyCatalogContext } from '../utils/catalogContext'
 import { commentsAvailable } from '../services/commentsRepository'
 
 // Форма нужна только владельцу и только по кнопке — грузим отдельным чанком,
@@ -30,6 +32,15 @@ const toast = useToast()
 const catalog = getCatalog(props.catalogKey)
 const { findBySlug, loaded, error, ensureLoaded, refresh, remove } = useCatalog(catalog)
 const { isOwner } = useAuth()
+
+// Контекст из ссылки («/games/elden-ring?sort=rating») должен примениться до
+// расчёта ленты «Дальше по подборке»: соседей выбираем в том же порядке.
+applyCatalogContext(route.query, catalog)
+
+watch(
+  () => route.query,
+  () => applyCatalogContext(route.query, catalog)
+)
 
 const slug = computed(() => String(route.params.slug ?? ''))
 const item = computed(() => findBySlug(slug.value))
@@ -111,6 +122,7 @@ function askDelete() {
   <div class="page">
     <div class="container stack">
       <Button
+        v-if="!item"
         label="Назад"
         icon="pi pi-arrow-left"
         text
@@ -154,6 +166,19 @@ function askDelete() {
 
       <template v-else-if="item">
         <CatalogDetail :catalog="catalog" :item="item" @edit="openEdit" @delete="askDelete">
+          <!-- «Назад» липнет вместе с обложкой — доступна и внизу длинной страницы -->
+          <template #aside>
+            <Button
+              label="Назад"
+              icon="pi pi-arrow-left"
+              text
+              size="small"
+              severity="secondary"
+              class="back"
+              @click="goBack"
+            />
+          </template>
+
           <template #after-content>
             <CommentsSection
               v-if="item.published && commentsAvailable"
@@ -170,6 +195,8 @@ function askDelete() {
               Комментарии включатся, когда в окружении заданы VITE_SUPABASE_URL и
               VITE_SUPABASE_ANON_KEY. В локальном режиме их нет.
             </Message>
+
+            <CatalogUpNext :catalog="catalog" :current="item" />
           </template>
         </CatalogDetail>
       </template>

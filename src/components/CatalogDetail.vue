@@ -44,15 +44,19 @@ const initials = computed(() =>
 
 <template>
   <article class="detail">
-    <div class="detail__cover surface">
-      <img
-        v-if="item.coverUrl"
-        :src="imageSrc(item.coverUrl)"
-        :alt="item.title"
-        class="detail__image"
-      />
-      <div v-else class="cover-fallback detail__fallback">
-        <span>{{ initials }}</span>
+    <div class="detail__aside">
+      <slot name="aside" />
+
+      <div class="detail__cover surface">
+        <img
+          v-if="item.coverUrl"
+          :src="imageSrc(item.coverUrl)"
+          :alt="item.title"
+          class="detail__image"
+        />
+        <div v-else class="cover-fallback detail__fallback">
+          <span>{{ initials }}</span>
+        </div>
       </div>
     </div>
 
@@ -144,11 +148,23 @@ const initials = computed(() =>
   align-items: start;
 }
 
+/* Кнопка «Назад» и обложка липнут вместе: листаешь комментарии внизу —
+   вернуться к списку можно, не прокручивая страницу наверх. */
+.detail__aside {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  position: sticky;
+  top: 92px;
+  align-self: start;
+}
+
 .detail__cover {
   overflow: hidden;
   aspect-ratio: var(--detail-cover-ratio);
-  position: sticky;
-  top: 92px;
+  width: 100%;
 }
 
 .detail__image {
@@ -280,6 +296,10 @@ const initials = computed(() =>
   .detail {
     grid-template-columns: 1fr;
     gap: 20px;
+  }
+
+  .detail__aside {
+    position: static;
   }
 
   .detail__cover {
