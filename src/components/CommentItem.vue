@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import Button from 'primevue/button'
+import CommentReactions from './CommentReactions.vue'
 import { formatDateTime, formatRelativeTime } from '../utils/format'
 
 const props = defineProps({
@@ -8,9 +9,13 @@ const props = defineProps({
   isReply: { type: Boolean, default: false },
   isOwner: { type: Boolean, default: false },
   deleting: { type: Boolean, default: false },
-  highlighted: { type: Boolean, default: false }
+  highlighted: { type: Boolean, default: false },
+  reactions: { type: Array, default: () => [] },
+  reactionsEnabled: { type: Boolean, default: false },
+  reactionPending: { type: Function, default: null },
+  reactionBusy: { type: Boolean, default: false }
 })
-const emit = defineEmits(['reply', 'delete'])
+const emit = defineEmits(['reply', 'delete', 'react'])
 
 const displayName = computed(() => String(props.comment.authorName ?? '').trim() || 'Аноним')
 const isAnonymous = computed(() => /^Аноним(?: #|$)/i.test(displayName.value))
@@ -83,6 +88,15 @@ function remove() {
       </div>
 
       <p class="comment__body">{{ comment.body }}</p>
+
+      <CommentReactions
+        v-if="reactionsEnabled"
+        :reactions="reactions"
+        :pending-for="reactionPending"
+        :disabled="deleting"
+        :busy="reactionBusy"
+        @toggle="emit('react', $event)"
+      />
     </div>
   </div>
 </template>

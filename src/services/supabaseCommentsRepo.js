@@ -1,5 +1,6 @@
 import { COMMENT_AUTHOR_MAX, COMMENT_BODY_MAX } from '../config/comments'
 import { supabase } from './supabaseClient'
+import { countTextLength } from '../utils/text'
 
 const TABLE = 'comments'
 const TARGET_COLUMNS = {
@@ -99,10 +100,10 @@ function assertCommentInput({ body, authorName }) {
   const name = toText(authorName)
 
   if (!text) throw new Error('Введите комментарий')
-  if (text.length > COMMENT_BODY_MAX) {
+  if (countTextLength(text) > COMMENT_BODY_MAX) {
     throw new Error(`Комментарий не длиннее ${COMMENT_BODY_MAX} символов`)
   }
-  if (name.length > COMMENT_AUTHOR_MAX) {
+  if (countTextLength(name) > COMMENT_AUTHOR_MAX) {
     throw new Error(`Ник не длиннее ${COMMENT_AUTHOR_MAX} символов`)
   }
 

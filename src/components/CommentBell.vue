@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import { formatRelativeTime } from '../utils/format'
+import { countTextLength, truncateText } from '../utils/text'
 import { useCommentNotifications } from '../composables/useCommentNotifications'
 import { requestCommentFocus } from '../composables/useCommentFocus'
 
@@ -85,7 +86,7 @@ function close({ focusTrigger = false } = {}) {
 
 function snippet(text) {
   const value = String(text ?? '').replace(/\s+/g, ' ').trim()
-  return value.length > 96 ? `${value.slice(0, 94).trimEnd()}…` : value
+  return countTextLength(value) > 96 ? `${truncateText(value, 94).trimEnd()}…` : value
 }
 
 async function openItem(item) {

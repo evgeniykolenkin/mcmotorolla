@@ -1,5 +1,6 @@
 import { ref, watch } from 'vue'
 import { COMMENT_AUTHOR_MAX } from '../config/comments'
+import { truncateText } from '../utils/text'
 
 /**
  * Гостевая идентичность для комментариев.
@@ -50,10 +51,14 @@ const storedGuestId = readStorage(GUEST_KEY)
 const guestId = ref(storedGuestId || makeGuestId())
 if (!storedGuestId) writeStorage(GUEST_KEY, guestId.value)
 
-const authorName = ref(readStorage(NAME_KEY).slice(0, COMMENT_AUTHOR_MAX))
+const authorName = ref(truncateText(readStorage(NAME_KEY), COMMENT_AUTHOR_MAX))
 
 watch(authorName, (value) => {
-  writeStorage(NAME_KEY, String(value ?? '').trim().slice(0, COMMENT_AUTHOR_MAX))
+  const text = String(value ?? '')
+  const clipped = truncateText(text, COMMENT_AUTHOR_MAX)
+  // Ник в поле ограничиваем по code points (эмодзи не разрезаются).
+  if (clipped !== text) authorName.value = clipped
+  writeStorage(NAME_KEY, clipped.trim())
 })
 
 export function useGuestIdentity() {

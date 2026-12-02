@@ -28,6 +28,8 @@
   --app-header-height: 76px;
   /* Иконки внутри кнопок: чуть крупнее подписи, иначе в мелких кнопках теряются */
   --app-btn-icon: 1.1rem;
+  /* Стек только для эмодзи: основные шрифты браузер подставляет сам */
+  --app-emoji-font: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
 
   --tone-great: #35c46b;
   --tone-good: #8bc34a;

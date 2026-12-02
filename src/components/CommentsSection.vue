@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useConfirm } from 'primevue/useconfirm'
 import { useRoute } from 'vue-router'
 import { useToast } from 'primevue/usetoast'
@@ -10,6 +10,7 @@ import CommentForm from './CommentForm.vue'
 import CommentItem from './CommentItem.vue'
 import { useAuth } from '../composables/useAuth'
 import { clearCommentFocus, useCommentFocus } from '../composables/useCommentFocus'
+import { useCommentReactions } from '../composables/useCommentReactions'
 import { useComments } from '../composables/useComments'
 
 const props = defineProps({
@@ -45,6 +46,41 @@ const {
   () => props.targetId
 )
 
+const {
+  supported: reactionsSupported,
+  reactionsFor,
+  isPending: isReactionPending,
+  isBusy: isReactionBusy,
+  load: loadReactions,
+  toggle: toggleReaction,
+  reset: resetReactions
+} = useCommentReactions()
+
+// Все видимые комментарии (топики + ответы) — их реакции читаем одной пачкой.
+const commentIds = computed(() =>
+  threads.value.flatMap((thread) => [
+    thread.id,
+    ...(thread.replies ?? []).map((reply) => reply.id)
+  ])
+)
+
+watch(commentIds, (ids) => {
+  loadReactions(ids)
+})
+
+async function onReact(commentId, emoji) {
+  try {
+    await toggleReaction(commentId, emoji)
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: 'Реакция не сохранилась',
+      detail: err?.message ?? 'Попробуйте ещё раз',
+      life: 3600
+    })
+  }
+}
+
 const topForm = ref(null)
 const topError = ref('')
 const replyError = ref('')
@@ -71,6 +107,7 @@ watch(
   () => [props.targetType, props.targetId],
   () => {
     resetUi()
+    resetReactions()
     reset()
     refresh()
   },
@@ -305,8 +342,13 @@ function askDelete(comment, thread) {
           :is-owner="isOwner"
           :deleting="deletingId === thread.id"
           :highlighted="highlightId === thread.id"
+          :reactions="reactionsFor(thread.id)"
+          :reactions-enabled="reactionsSupported"
+          :reaction-pending="(emoji) => isReactionPending(thread.id, emoji)"
+          :reaction-busy="isReactionBusy(thread.id)"
           @reply="startReply(thread, thread)"
           @delete="askDelete(thread, thread)"
+          @react="onReact(thread.id, $event)"
         />
 
         <div v-if="thread.replies?.length" class="thread__replies">
@@ -341,8 +383,13 @@ function askDelete(comment, thread) {
               :is-owner="isOwner"
               :deleting="deletingId === reply.id"
               :highlighted="highlightId === reply.id"
+              :reactions="reactionsFor(reply.id)"
+              :reactions-enabled="reactionsSupported"
+              :reaction-pending="(emoji) => isReactionPending(reply.id, emoji)"
+              :reaction-busy="isReactionBusy(reply.id)"
               @reply="startReply(reply, thread)"
               @delete="askDelete(reply, thread)"
+              @react="onReact(reply.id, $event)"
             />
           </div>
         </div>

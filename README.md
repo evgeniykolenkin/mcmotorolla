@@ -144,6 +144,12 @@ cp .env.example .env.local   # Windows: Copy-Item .env.example .env.local
    необязательная: без неё всё работает, но база читает таблицу целиком на
    каждый запрос ленты и на двухминутную проверку новых. Разница видна на
    десятках тысяч комментариев, на текущих объёмах — нет.
+   Для реакций под комментариями — `supabase/0011_comment_reactions.sql`: таблица
+   `comment_reactions`, функция видимости `comment_is_visible`, RPC
+   `list_comment_reactions` / `toggle_comment_reaction` и RLS только на чтение.
+   Затем обязательно `supabase/0012_comment_reactions_single.sql`: он убирает 🫡
+   из набора и запрещает вторую реакцию от одного гостя на тот же комментарий.
+   Миграции необязательные: без них комментарии работают, а чипы реакций скрыты.
 
 3. **Authentication → Users → Add user**: email владельца + пароль, включить
    **Auto Confirm User**.
@@ -207,7 +213,31 @@ Publishable key публичный — доступ к строкам огран
   аккаунт. Ник запоминается в браузере (`mcmotorolla.comment-name.v1`), случайный
   `guest_id` — в `mcmotorolla.comment-guest.v1`.
 - Текст — до 500 символов после обрезки пробелов; пустой комментарий не отправится.
-  В форме есть счётчик, ограничение продублировано в БД и триггере.
+  Длина считается в символах Unicode (code points), как `char_length` в Postgres:
+  «😀» — один символ, а не два, как в `String#length`; «👍🏽» — два, «👨‍👩‍👧» — пять.
+  Поэтому у поля отключён нативный `maxlength` (он режет суррогатные пары и считает
+  UTF-16), лимит проверяет форма и повторно — сервер. Ограничение продублировано
+  в БД и триггере.
+- Эмодзи вставляются кнопкой «😊» рядом со счётчиком: свой пикер на 160 эмодзи
+  (`src/config/emojis.js`, пять групп и поиск по русским и английским словам), без
+  внешних пакетов вроде emoji-mart — они весят больше текущего основного бандла.
+  Эмодзи вставляется в позицию курсора (или вместо выделения), возвращает фокус в
+  поле и не разрезается: если лимит уже исчерпан, вставка не происходит и форма
+  показывает ошибку. Набор лежит горизонтальной лентой в два ряда фиксированной
+  высоты: панель не прыгает при смене категории и на результатах поиска, а лента
+  листается вбок перетаскиванием и колесом мыши (тот же `useAdminTableScroll`,
+  что и у таблиц админки); скроллбар скрыт — о продолжении ленты говорит
+  обрезанная колонка и курсор. Сторону попап выбирает сам: влезает снизу целиком —
+  раскрывается вниз, иначе переворачивается наверх, а страницу при открытии не
+  прокручивает.
+- Под комментарием можно поставить одну из семи реакций — 👍 ❤️ 🤡 💩 🔥 🤣 😐
+  (`supabase/0011_comment_reactions.sql` + `0012_comment_reactions_single.sql`).
+  Чипы показывают количество и подсвечиваются, если реакция своя. У гостя она
+  одна: пока своя стоит, «+» скрыт, клик по другому чипу заменяет выбор, а
+  повторный клик по своему — снимает. Чтение — одним RPC на страницу,
+  переключение — оптимистичное, с откатом при ошибке. Если миграции не применены
+  или Supabase недоступен, реакции просто не показываются и не мешают
+  комментариям.
 - Ответы — только один уровень: ответ на ответ привязывается к тому же
   верхнеуровневому комментарию. Ветка ответов сворачивается кнопкой «Показать ответы (N)».
 - Первые 20 верхнеуровневых комментариев загружаются сразу, остальные — «Показать ещё».
@@ -235,10 +265,21 @@ Publishable key публичный — доступ к строкам огран
 | `insert` | `anon` / `authenticated` | только к опубликованной игре, текст 1–500, ник ≤ 40 |
 | `delete` | вошедший владелец | `games.owner_id = auth.uid()` у игры комментария |
 | `update` | никто | политики и гранта на изменение нет |
+| `select` реакций | все | только у видимых комментариев (`comment_is_visible`) |
+| `insert` / `delete` реакций | никто напрямую | только через `toggle_comment_reaction` |
 
 `guest_id` не даёт прав: это только подпись и лимит частоты. Удаление и модерация
 остаются за владельцем. Для проверки можно открыть игру в анонимном окне, оставить
 комментарий и ответ, перезагрузить страницу, затем войти в `/admin` и удалить ветку.
+
+Реакции устроены так же анонимно, но без прямых прав на таблицу: RLS не умеет
+сверять `guest_id` с клиентом, а `delete using (true)` позволил бы снимать чужие
+реакции. Поэтому `anon`/`authenticated` имеют только `select` (и то через политику
+по видимости), а поставить, заменить или снять реакцию можно лишь
+`security definer`-функцией `toggle_comment_reaction`, которая сама проверяет
+видимость комментария. Ключ `(comment_id, guest_id)` не даёт одному гостю
+поставить несколько реакций и накрутить счётчик повторами, а удаление
+комментария каскадно уносит его реакции.
 
 ### Уведомления о новых комментариях
 
@@ -485,7 +526,8 @@ src/
                   AdminCatalogTabs, AdminCatalogPanel,
                   AdminCommentsPanel (вкладка «Комментарии»),
                   CatalogHero, RatingBadge, RatingInput, CommentsSection, CommentItem,
-                  CommentForm, CommentBell, LoginPanel, EmptyState, ScrollTopButton,
+                  CommentForm, CommentBell, CommentReactions, EmojiPicker, LoginPanel,
+                  EmptyState, ScrollTopButton,
                   EditableText, EditTextPopover, ImageEditDialog, HeroButtonDialog,
                   ThemeMenu, BrandAvatar, MarkdownText
   composables/    useCatalog (общее состояние каталога), useGames/useMovies (фасады),
@@ -493,12 +535,14 @@ src/
                   useAuth, useTheme, useSiteContent, useSiteTheme (цветовой пресет сайта),
                   useComments (загрузка/пагинация/отправка),
                   useCommentNotifications (опрос новых), useCommentFocus (переход к комментарию),
-                  useAdminTableScroll (drag-to-scroll таблиц админки),
+                  useCommentReactions (чипы под комментариями, оптимистичный toggle),
+                  useAdminTableScroll (drag-to-scroll таблиц админки и горизонтальных лент),
                   useGuestIdentity (ник и guest_id), useTypeToSearch (фокус в поиск при печати вне полей)
   config/         site.js — ник, ссылки, тексты; content.js — дефолты правок с сайта,
                   набор иконок и позиций фона; themes.js — цветовые пресеты;
                   catalogs.js — описания каталогов игр и фильмов;
-                  comments.js — лимиты 500/40 и размер страницы
+                  comments.js — лимиты 500/40 и размер страницы;
+                  emojis.js — набор эмодзи для пикера и семь реакций
   theme/          presets.js — PrimeVue preset для выбранной цветовой темы
   router/         маршруты и заголовки страниц
   services/       catalogRepository.js (общий CRUD для Supabase/localStorage),
@@ -508,14 +552,18 @@ src/
                   metadataClient.js (единый формат подсказок Steam/TMDB),
                   settingsRepository.js (тексты сайта) + supabase/localSettingsRepo.js,
                   mediaRepo.js (загрузка картинок в Storage),
-                  commentsRepository.js (фасад комментариев) + supabaseCommentsRepo.js
+                  commentsRepository.js (фасад комментариев) + supabaseCommentsRepo.js,
+                  reactionsRepository.js (фасад реакций) + supabaseReactionsRepo.js
   styles/         base.css — токены (в т.ч. --control-h, --app-header-height и
                   геометрия каталога --card-* / --row-* / --hero-* / --detail-*),
                   тёмная/светлая тема, markdown; catalog-form.css и admin-catalog.css —
                   общие стили формы и таблицы каталога
   utils/          slugify, format (даты, оценки, статусы, цвета), image (сжатие),
                   imageSrc (ссылки картинок через /api/image), kinopoisk (ссылки и
-                  разбор Kinopoisk id), markdown (рендер)
+                  разбор Kinopoisk id), markdown (рендер),
+                  text (длина/обрезка в code points, как char_length в Postgres),
+                  reactions (оптимистичное переключение реакции гостя),
+                  popover (клампы, флип и стрелка для Popover PrimeVue)
   views/          CatalogView/CatalogDetailView (общее ядро), HomeView/GameView,
                   MoviesView/MovieView, AdminView, NotFoundView
 api/               _steamClient.js + steam.js — /api/steam;
@@ -533,6 +581,9 @@ supabase/          0001_games.sql — таблица games, RLS-политики
                    0007_comments_targets.sql — comments.movie_id и общие правила;
                    0008_media_posters.sql — папка posters/ в бакете media;
                    0009_movies_kinopoisk.sql — kinopoisk_id для ссылки на Кинопоиск;
+                   0010_comments_created_at_idx.sql — индекс под «свежие сверху»;
+                   0011_comment_reactions.sql — реакции на комментарии (RPC + RLS);
+                   0012_comment_reactions_single.sql — одна реакция на гостя, без 🫡;
                    cleanup_demo_games.sql — разовое удаление старого демо-набора
 ```
 

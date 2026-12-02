@@ -1,11 +1,12 @@
 <script setup>
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import Button from 'primevue/button'
 import Popover from 'primevue/popover'
 import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
 import { useSiteContent } from '../composables/useSiteContent'
 import { getByPath } from '../config/content'
+import { bindPopoverAnchoring } from '../utils/popover'
 
 const props = defineProps({
   modelKey: { type: String, required: true },
@@ -27,6 +28,13 @@ const hasOwnValue = computed(() =>
   Object.prototype.hasOwnProperty.call(overrides.value, props.modelKey)
 )
 
+// Держим попап у карандаша и в пределах экрана: PrimeVue сам этого не делает.
+let unbindAnchoring = () => {}
+onMounted(() => {
+  unbindAnchoring = bindPopoverAnchoring(popover.value)
+})
+onBeforeUnmount(() => unbindAnchoring())
+
 function open(event) {
   draft.value = current.value
   error.value = ''
@@ -40,7 +48,8 @@ function close() {
 async function focusInput() {
   await nextTick()
   const element = inputRef.value?.$el
-  element?.focus()
+  // preventScroll: иначе фокус прокручивает страницу и попап отрывается от карандаша.
+  element?.focus({ preventScroll: true })
   element?.select?.()
 }
 

@@ -1,6 +1,5 @@
 <script setup>
 import { computed, ref } from 'vue'
-import Button from 'primevue/button'
 import EditTextPopover from './EditTextPopover.vue'
 import { useAuth } from '../composables/useAuth'
 import { useSiteContent } from '../composables/useSiteContent'
@@ -38,18 +37,16 @@ function open(event) {
 <template>
   <component :is="tag" class="editable-text" :class="{ 'editable-text--block': isBlock }">
     <span class="editable-text__value">{{ value }}</span>
-    <Button
+    <button
       v-if="isOwner"
       v-tooltip.top="'Изменить'"
-      icon="pi pi-pencil"
-      text
-      rounded
-      size="small"
-      severity="secondary"
+      type="button"
       class="editable-text__pencil"
       :aria-label="`Изменить: ${label}`"
       @click.stop.prevent="open"
-    />
+    >
+      <i class="pi pi-pencil" aria-hidden="true" />
+    </button>
     <EditTextPopover
       ref="editor"
       :model-key="modelKey"
@@ -81,6 +78,8 @@ function open(event) {
   min-width: 0;
 }
 
+/* Нативная кнопка, а не p-button: тема Aura задаёт .p-button-sm
+   .p-button-icon-only width: 2rem, из-за чего карандаш становится овалом 26×32. */
 .editable-text__pencil {
   display: inline-flex;
   align-items: center;
@@ -89,9 +88,24 @@ function open(event) {
   width: 26px;
   height: 26px;
   padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--app-text-muted);
   line-height: 1;
   opacity: 0.5;
-  transition: opacity 0.15s ease;
+  cursor: pointer;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.editable-text__pencil i {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.editable-text__pencil:hover {
+  background: var(--app-surface-2);
+  color: var(--app-text);
 }
 
 .editable-text:hover .editable-text__pencil,

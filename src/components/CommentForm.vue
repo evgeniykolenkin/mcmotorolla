@@ -1,11 +1,13 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Textarea from 'primevue/textarea'
-import { COMMENT_AUTHOR_MAX, COMMENT_BODY_MAX } from '../config/comments'
+import EmojiPicker from './EmojiPicker.vue'
+import { COMMENT_BODY_MAX } from '../config/comments'
 import { useGuestIdentity } from '../composables/useGuestIdentity'
+import { countTextLength } from '../utils/text'
 
 const props = defineProps({
   submitting: { type: Boolean, default: false },
@@ -18,9 +20,12 @@ const emit = defineEmits(['submit', 'cancel', 'typing'])
 const { authorName } = useGuestIdentity()
 const body = ref('')
 const localError = ref('')
+const bodyRef = ref(null)
+const emojiPicker = ref(null)
 
 const isReply = computed(() => Boolean(props.replyToName))
-const bodyLength = computed(() => body.value.length)
+// Длина в символах Unicode: так же считает char_length() в Postgres.
+const bodyLength = computed(() => countTextLength(body.value))
 const isOverLimit = computed(() => bodyLength.value > COMMENT_BODY_MAX)
 const canSubmit = computed(
   () => body.value.trim().length > 0 && !isOverLimit.value && !props.submitting
@@ -30,6 +35,46 @@ watch(body, () => {
   if (localError.value) localError.value = ''
   if (props.error) emit('typing')
 })
+
+function textareaElement() {
+  return bodyRef.value?.$el ?? null
+}
+
+function openEmoji(event) {
+  // Сторону и клампы попап считает сам (utils/popover.js), поэтому страницу
+  // не подкручиваем: любой scrollIntoView здесь уводил вьюпорт к концу
+  // документа, пока кнопка находится у нижнего края.
+  emojiPicker.value?.toggle(event)
+}
+
+/**
+ * Вставляет эмодзи в позицию курсора (или вместо выделения).
+ * Лимит проверяем в code points, как на сервере; если не влезает — ничего не
+ * вставляем и не разрезаем эмодзи пополам.
+ */
+function insertEmoji(char) {
+  const element = textareaElement()
+  const value = body.value
+  const start = typeof element?.selectionStart === 'number' ? element.selectionStart : value.length
+  const end = typeof element?.selectionEnd === 'number' ? element.selectionEnd : start
+  const next = value.slice(0, start) + char + value.slice(end)
+
+  if (countTextLength(next) > COMMENT_BODY_MAX) {
+    localError.value = `Комментарий не длиннее ${COMMENT_BODY_MAX} символов`
+    return
+  }
+
+  body.value = next
+  localError.value = ''
+
+  nextTick(() => {
+    if (!element) return
+    // preventScroll: не дёргаем страницу после закрытия попапа эмодзи.
+    element.focus({ preventScroll: true })
+    const position = start + char.length
+    element.setSelectionRange(position, position)
+  })
+}
 
 function submit() {
   localError.value = ''
@@ -77,7 +122,6 @@ defineExpose({ resetBody })
     <div class="comment-form__who">
       <InputText
         v-model="authorName"
-        :maxlength="COMMENT_AUTHOR_MAX"
         placeholder="Аноним"
         aria-label="Ваш ник (необязательно)"
         autocomplete="nickname"
@@ -88,8 +132,8 @@ defineExpose({ resetBody })
     </div>
 
     <Textarea
+      ref="bodyRef"
       v-model="body"
-      :maxlength="COMMENT_BODY_MAX"
       rows="3"
       placeholder="Поделитесь впечатлением…"
       aria-label="Текст комментария"
@@ -98,6 +142,19 @@ defineExpose({ resetBody })
     />
 
     <div class="comment-form__footer">
+      <Button
+        type="button"
+        icon="pi pi-face-smile"
+        text
+        rounded
+        size="small"
+        severity="secondary"
+        class="comment-form__emoji"
+        aria-label="Вставить эмодзи"
+        aria-haspopup="dialog"
+        v-tooltip.top="'Эмодзи'"
+        @click="openEmoji"
+      />
       <span class="comment-form__counter" :class="{ 'is-over': isOverLimit }">
         {{ bodyLength }} / {{ COMMENT_BODY_MAX }}
       </span>
@@ -114,6 +171,8 @@ defineExpose({ resetBody })
     <Message v-if="localError || error" severity="error" :closable="false" size="small">
       {{ localError || error }}
     </Message>
+
+    <EmojiPicker ref="emojiPicker" @select="insertEmoji" />
   </form>
 </template>
 
@@ -177,6 +236,11 @@ defineExpose({ resetBody })
   font-variant-numeric: tabular-nums;
 }
 
+/* Кнопка эмодзи не должна растягиваться вместе с «Отправить» на телефоне */
+.comment-form__emoji {
+  flex: 0 0 auto;
+}
+
 .comment-form__counter.is-over {
   color: var(--tone-bad);
   font-weight: 700;
@@ -195,7 +259,7 @@ defineExpose({ resetBody })
     flex-wrap: wrap;
   }
 
-  .comment-form__footer :deep(.p-button) {
+  .comment-form__footer :deep(.p-button:not(.comment-form__emoji)) {
     flex: 1;
   }
 }

@@ -1,20 +1,26 @@
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
 /**
- * Горизонтальный drag-to-scroll для таблиц админки.
+ * Горизонтальный drag-to-scroll для таблиц админки и горизонтальных лент.
  *
  * DataTable в PrimeVue показывает горизонтальную полосу прокрутки только после
  * появления контента, поэтому «есть ли скролл» определяется по факту через
  * ResizeObserver. Тянуть таблицу мышью удобнее, чем целиться в тонкую полосу,
- * а клик по строке после такого перетаскивания нужно погасить — иначе вместо
- * прокрутки пользователь случайно откроет запись.
+ * а клик по элементу после такого перетаскивания нужно погасить — иначе вместо
+ * прокрутки пользователь случайно откроет запись (или вставит эмодзи).
  *
- * Возвращает ref'ы, которые компонент вешает на обёртку таблицы, и обработчики
+ * По умолчанию работает с разметкой DataTable; для других контейнеров
+ * передайте containerSelector (например, '.emoji-pop__grid').
+ *
+ * Возвращает ref'ы, которые компонент вешает на обёртку, и обработчики
  * pointer-событий.
  */
 const DRAG_THRESHOLD_PX = 5
 
-export function useAdminTableScroll() {
+export function useAdminTableScroll({
+  containerSelector = '.p-datatable-table-container',
+  observeSelector = '.p-datatable-table'
+} = {}) {
   const tableWrap = ref(null)
   const tableScrollable = ref(false)
   const tableDragging = ref(false)
@@ -28,6 +34,19 @@ export function useAdminTableScroll() {
   let dragMoved = false
   let suppressClick = false
 
+  function updateScrollable(container) {
+    tableScrollable.value = container.scrollWidth > container.clientWidth + 1
+  }
+
+  async function refreshScrollable() {
+    await nextTick()
+    const wrapper = tableWrap.value
+    if (!wrapper) return
+
+    const container = wrapper.querySelector(containerSelector)
+    if (container instanceof HTMLElement) updateScrollable(container)
+  }
+
   watch(
     tableWrap,
     async (wrapper) => {
@@ -40,22 +59,20 @@ export function useAdminTableScroll() {
       await nextTick()
       if (tableWrap.value !== wrapper) return
 
-      const container = wrapper.querySelector('.p-datatable-table-container')
+      const container = wrapper.querySelector(containerSelector)
       if (!(container instanceof HTMLElement)) return
 
-      const updateScrollable = () => {
-        tableScrollable.value = container.scrollWidth > container.clientWidth + 1
-      }
+      const update = () => updateScrollable(container)
 
-      updateScrollable()
+      update()
 
       if (typeof ResizeObserver === 'undefined') return
 
-      tableResizeObserver = new ResizeObserver(updateScrollable)
+      tableResizeObserver = new ResizeObserver(update)
       tableResizeObserver.observe(container)
 
-      const table = container.querySelector('.p-datatable-table')
-      if (table) tableResizeObserver.observe(table)
+      const inner = container.querySelector(observeSelector)
+      if (inner) tableResizeObserver.observe(inner)
     },
     { flush: 'post' }
   )
@@ -68,10 +85,11 @@ export function useAdminTableScroll() {
   function findTableScrollContainer(target) {
     if (!(target instanceof Element)) return null
 
-    const table = target.closest('.p-datatable-table')
-    const container = table?.closest('.p-datatable-table-container')
+    const container = target.closest(containerSelector)
+    if (!(container instanceof HTMLElement)) return null
+    if (tableWrap.value && !tableWrap.value.contains(container)) return null
 
-    return container instanceof HTMLElement ? container : null
+    return container
   }
 
   function resetTableDrag() {
@@ -160,6 +178,7 @@ export function useAdminTableScroll() {
     tableWrap,
     tableScrollable,
     tableDragging,
+    refreshScrollable,
     onTablePointerDown,
     onTablePointerMove,
     onTablePointerUp,
