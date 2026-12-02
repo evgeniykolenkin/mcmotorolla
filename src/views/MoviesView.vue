@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted } from 'vue'
-import Skeleton from 'primevue/skeleton'
 import CatalogView from './CatalogView.vue'
+import CatalogPageSkeleton from '../components/CatalogPageSkeleton.vue'
 import EmptyState from '../components/EmptyState.vue'
 import {
   ensureMoviesAvailability,
@@ -16,16 +16,18 @@ onMounted(ensureMoviesAvailability)
 <template>
   <CatalogView v-if="available" catalog-key="movies" />
 
+  <!-- Пока идёт проверка, рисуем скелетон всей страницы: hero и сетка
+       занимают свои места, поэтому после ответа контент не «прыгает». -->
+  <CatalogPageSkeleton v-else-if="!checked" catalog-key="movies" />
+
   <div v-else class="page">
     <div class="container stack">
-      <template v-if="checked">
-        <EmptyState
-          icon="pi pi-video"
-          title="Раздел фильмов недоступен"
-          text="Проверьте, что в Supabase применена миграция supabase/0006_movies.sql."
-        />
-      </template>
-      <Skeleton v-else height="220px" border-radius="18px" />
+      <EmptyState
+        icon="pi pi-video"
+        title="Раздел фильмов недоступен"
+        text="Проверьте, что в Supabase применена миграция supabase/0006_movies.sql."
+      />
     </div>
   </div>
 </template>
+

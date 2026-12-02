@@ -139,14 +139,14 @@ const initials = computed(() =>
 <style scoped>
 .detail {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-columns: var(--detail-cover-width) minmax(0, 1fr);
   gap: 28px;
   align-items: start;
 }
 
 .detail__cover {
   overflow: hidden;
-  aspect-ratio: 2 / 3;
+  aspect-ratio: var(--detail-cover-ratio);
   position: sticky;
   top: 92px;
 }
@@ -188,7 +188,8 @@ const initials = computed(() =>
 }
 
 .detail__title {
-  font-size: clamp(1.7rem, 3vw, 2.4rem);
+  font-size: var(--detail-title-size);
+  line-height: var(--detail-title-line);
 }
 
 .detail__external {

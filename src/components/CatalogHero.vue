@@ -16,12 +16,16 @@ import {
 } from '../config/content'
 
 const props = defineProps({
-  catalog: { type: Object, required: true }
+  catalog: { type: Object, required: true },
+  // Внешняя проверка (например, «есть ли таблица movies») — скелетон, пока не готово
+  forceSkeleton: { type: Boolean, default: false }
 })
 
 const toast = useToast()
 const { isOwner } = useAuth()
 const { content, ensureLoaded, pending: contentPending } = useSiteContent()
+
+const showSkeleton = computed(() => props.forceSkeleton || contentPending.value)
 
 const heroKey = computed(() => props.catalog.heroContentKey || 'hero')
 const hero = computed(() => content.value[heroKey.value] ?? {})
@@ -126,7 +130,7 @@ function onButtonRemoved(label) {
   <section
     class="hero"
     :class="{ 'hero--media': Boolean(heroBg) }"
-    :aria-busy="contentPending"
+    :aria-busy="showSkeleton"
   >
     <img
       v-if="heroBg"
@@ -141,14 +145,18 @@ function onButtonRemoved(label) {
     <div v-if="heroBg" class="hero__veil" aria-hidden="true" />
 
     <div class="hero__content">
-      <div v-if="contentPending" class="hero__skeleton" aria-hidden="true">
-        <Skeleton width="min(420px, 92%)" height="38px" border-radius="12px" />
-        <Skeleton width="min(280px, 62%)" height="38px" border-radius="12px" />
-        <Skeleton width="min(520px, 100%)" height="13px" border-radius="6px" />
-        <Skeleton width="min(440px, 84%)" height="13px" border-radius="6px" />
+      <div v-if="showSkeleton" class="hero__skeleton" aria-hidden="true">
+        <div class="hero__skeleton-title">
+          <Skeleton width="min(420px, 100%)" height="calc(var(--hero-title-lh) - 2px)" />
+          <Skeleton width="min(280px, 62%)" height="calc(var(--hero-title-lh) - 2px)" />
+        </div>
+        <div class="hero__skeleton-subtitle">
+          <Skeleton width="min(520px, 100%)" height="calc(var(--hero-subtitle-lh) - 2px)" />
+          <Skeleton width="min(440px, 84%)" height="calc(var(--hero-subtitle-lh) - 2px)" />
+        </div>
         <div class="hero__skeleton-actions">
-          <Skeleton width="168px" height="42px" border-radius="10px" />
-          <Skeleton width="168px" height="42px" border-radius="10px" />
+          <Skeleton width="168px" height="var(--hero-action-height)" border-radius="10px" />
+          <Skeleton width="168px" height="var(--hero-action-height)" border-radius="10px" />
         </div>
       </div>
 
@@ -253,9 +261,11 @@ function onButtonRemoved(label) {
 .hero {
   position: relative;
   overflow: hidden;
-  padding: 42px 36px;
-  border-radius: calc(var(--app-radius) + 6px);
+  padding: var(--hero-pad-y) var(--hero-pad-x);
+  border-radius: var(--hero-radius);
   border: 1px solid var(--app-border);
+  /* Резерв под заголовок и подзаголовок: скелетон и контент одной высоты */
+  min-height: var(--hero-min-height);
   background:
     radial-gradient(circle at 88% 12%, color-mix(in srgb, var(--app-accent) 38%, transparent), transparent 55%),
     radial-gradient(circle at 8% 92%, color-mix(in srgb, var(--app-accent-2) 20%, transparent), transparent 52%),
@@ -376,38 +386,61 @@ function onButtonRemoved(label) {
 }
 
 .hero__title {
-  font-size: clamp(1.9rem, 4.4vw, 3rem);
+  font-size: var(--hero-title-size);
   font-weight: 800;
-  line-height: 1.1;
-  margin-bottom: 12px;
+  line-height: var(--hero-title-line);
+  margin-bottom: var(--hero-title-gap);
   max-width: 18ch;
 }
 
 .hero__subtitle {
   max-width: 62ch;
   color: var(--app-text-muted);
-  font-size: 0.98rem;
+  font-size: var(--hero-subtitle-size);
+  line-height: var(--hero-subtitle-line);
 }
 
 .hero__actions {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
-  margin-top: 22px;
+  margin-top: var(--hero-actions-gap);
+}
+
+/* Кнопки hero — одного роста со скелетон-плашками */
+.hero__actions .p-button {
+  min-height: var(--hero-action-height);
 }
 
 .hero__skeleton {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  align-items: flex-start;
   animation: hero-skeleton-in 0.24s ease 0.12s both;
+}
+
+.hero__skeleton-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: var(--hero-title-gap);
+  /* Высота под все строки заголовка: две линии + запас до резерва */
+  height: calc(var(--hero-title-lh) * var(--hero-title-lines));
+}
+
+/* Высота под все строки подзаголовка, даже если рисуем две */
+.hero__skeleton-subtitle {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: calc(var(--hero-subtitle-lh) * var(--hero-subtitle-lines));
 }
 
 .hero__skeleton-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin-top: 10px;
+  margin-top: var(--hero-actions-gap);
 }
 
 @keyframes hero-skeleton-in {
@@ -427,10 +460,6 @@ function onButtonRemoved(label) {
 }
 
 @media (max-width: 640px) {
-  .hero {
-    padding: 28px 20px;
-  }
-
   .hero__bg-edit {
     padding: 7px 9px;
   }

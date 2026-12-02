@@ -34,6 +34,117 @@
   --tone-meh: #f0a92e;
   --tone-bad: #ef5b5b;
 
+  /* ------------------- геометрия каталога (общая для скелетонов) -------------------
+     Карточки, строки списка и hero задают размеры этими переменными, а их
+     скелетоны читают те же значения. Поэтому высота скелетона совпадает с
+     высотой загруженного контента и секция не «прыгает» (CLS). */
+  --catalog-cover-ratio: 3 / 4;
+
+  /* Плитка: обложка 3:4 + тело (заголовок, вывод, мета-строка, даты) */
+  --card-body-pad-top: 14px;
+  --card-body-pad-x: 15px;
+  --card-body-pad-bottom: 16px;
+  --card-body-padding: var(--card-body-pad-top) var(--card-body-pad-x) var(--card-body-pad-bottom);
+  --card-body-gap: 6px;
+  --card-title-size: 1rem;
+  --card-title-line: 1.25;
+  --card-title-lines: 2;
+  --card-title-lh: calc(var(--card-title-size) * var(--card-title-line));
+  --card-verdict-size: 0.83rem;
+  --card-verdict-line: 1.4;
+  --card-verdict-lines: 2;
+  --card-verdict-lh: calc(var(--card-verdict-size) * var(--card-verdict-line));
+  --card-meta-size: 0.75rem;
+  --card-meta-line: 1.55;
+  --card-meta-lines: 1;
+  --card-meta-lh: calc(var(--card-meta-size) * var(--card-meta-line));
+  --card-dates-size: 0.72rem;
+  --card-dates-line: 1.35;
+  --card-dates-lines: 2;
+  --card-dates-lh: calc(var(--card-dates-size) * var(--card-dates-line));
+  /* Резерв тела: столько занимает карточка с двумя строками заголовка и датами.
+     +2px — зазор между двумя строками дат. Короткий текст высоту не уменьшает:
+     скелетон и реальная карточка растянуты до этого значения. */
+  --card-body-min-height: calc(
+    var(--card-body-pad-top) + var(--card-body-pad-bottom) + var(--card-body-gap) * 3 +
+      var(--card-title-lh) * var(--card-title-lines) + var(--card-verdict-lh) *
+      var(--card-verdict-lines) + var(--card-meta-lh) * var(--card-meta-lines) +
+      var(--card-dates-lh) * var(--card-dates-lines) + 2px
+  );
+
+  /* Строка списка: обложка слева + четыре блока текста справа */
+  --row-cover-width: 75px;
+  --row-body-pad-top: 9px;
+  --row-body-pad-x: 16px;
+  --row-body-pad-bottom: 10px;
+  --row-body-pad-left: var(--row-body-pad-x);
+  --row-body-padding: var(--row-body-pad-top) var(--row-body-pad-x) var(--row-body-pad-bottom)
+    var(--row-body-pad-left);
+  --row-body-gap: 4px;
+  --row-title-size: 0.98rem;
+  --row-title-line: 1.2;
+  --row-title-lh: calc(var(--row-title-size) * var(--row-title-line));
+  --row-verdict-size: 0.82rem;
+  --row-verdict-line: 1.4;
+  --row-verdict-lines: 1;
+  --row-verdict-lh: calc(var(--row-verdict-size) * var(--row-verdict-line));
+  --row-meta-size: 0.72rem;
+  --row-meta-line: 1.55;
+  --row-dates-size: 0.7rem;
+  --row-dates-line: 1.35;
+  --row-dates-lines: 1;
+  --row-dates-gap: 0px;
+  --row-dates-lh: calc(var(--row-dates-size) * var(--row-dates-line));
+  /* Бейджи в потоке строки: статус + рейтинг (padding 4+4, border 1+1) */
+  --row-badge-height: calc(0.7rem * 1.2 + 10px);
+  --row-foot-pad: 2px;
+  --row-foot-height: calc(var(--row-badge-height) + var(--row-foot-pad));
+  --row-rating-height: calc(1.05rem + 10px);
+  --row-head-height: max(var(--row-title-lh), var(--row-rating-height));
+  --row-body-min-height: calc(
+    var(--row-body-pad-top) + var(--row-body-pad-bottom) + var(--row-body-gap) * 3 +
+      var(--row-head-height) + var(--row-verdict-lh) + var(--row-foot-height) +
+      var(--row-dates-lh) * var(--row-dates-lines) + var(--row-dates-gap)
+  );
+
+  /* Hero: заголовок и подзаголовок в несколько строк + ряд кнопок */
+  --hero-pad-y: 42px;
+  --hero-pad-x: 36px;
+  --hero-radius: calc(var(--app-radius) + 6px);
+  --hero-title-size: clamp(1.9rem, 4.4vw, 3rem);
+  --hero-title-line: 1.1;
+  --hero-title-lines: 2;
+  --hero-title-lh: calc(var(--hero-title-size) * var(--hero-title-line));
+  --hero-title-gap: 12px;
+  --hero-subtitle-size: 0.98rem;
+  --hero-subtitle-line: 1.55;
+  --hero-subtitle-lines: 2;
+  --hero-subtitle-lh: calc(var(--hero-subtitle-size) * var(--hero-subtitle-line));
+  --hero-actions-gap: 22px;
+  --hero-action-height: 36px;
+  --hero-action-row-gap: 10px;
+  --hero-action-rows: 1;
+  --hero-min-height: calc(
+    var(--hero-pad-y) * 2 + 2px + var(--hero-title-lh) * var(--hero-title-lines) +
+      var(--hero-title-gap) + var(--hero-subtitle-lh) * var(--hero-subtitle-lines) +
+      var(--hero-actions-gap) + var(--hero-action-height) * var(--hero-action-rows) +
+      var(--hero-action-row-gap) * (var(--hero-action-rows) - 1)
+  );
+
+  /* Детальная страница: обложка 2:3 и заголовок как в CatalogDetail.vue */
+  --detail-cover-ratio: 2 / 3;
+  --detail-cover-width: 300px;
+  --detail-title-size: clamp(1.7rem, 3vw, 2.4rem);
+  --detail-title-line: 1.2;
+  --detail-title-lh: calc(var(--detail-title-size) * var(--detail-title-line));
+  --detail-review-size: 1rem;
+  --detail-review-line: 1.55;
+  --detail-review-lh: calc(var(--detail-review-size) * var(--detail-review-line));
+  --detail-review-lines: 6;
+  /* Высота секции комментариев до прихода списка: заголовок, форма и «Пока тихо».
+     Список комментариев выше — это уже данные, а не геометрия скелетона. */
+  --detail-comments-height: 515px;
+
   color-scheme: light;
 }
 
@@ -390,6 +501,31 @@ body.p-overflow-hidden {
 @media (max-width: 640px) {
   :root {
     --app-header-height: 64px;
+
+    /* Каталог на телефоне: уже обложки, мельче подписи, даты переносятся */
+    --card-dates-lines: 4;
+
+    --row-cover-width: 72px;
+    --row-body-pad-top: 8px;
+    --row-body-pad-x: 12px;
+    --row-body-pad-bottom: 8px;
+    --row-body-pad-left: 13px;
+    --row-body-gap: 3px;
+    --row-title-size: 0.92rem;
+    --row-verdict-size: 0.78rem;
+    --row-meta-size: 0.68rem;
+    --row-dates-size: 0.68rem;
+    --row-dates-lines: 2;
+    --row-dates-gap: 2px;
+    --row-foot-pad: 1px;
+
+    --hero-pad-y: 28px;
+    --hero-pad-x: 20px;
+    /* Заголовок фильмов на телефоне занимает три строки — резервируем три */
+    --hero-title-lines: 3;
+    --hero-subtitle-lines: 3;
+    --hero-action-rows: 2;
+    --detail-comments-height: 540px;
   }
 
   .container {

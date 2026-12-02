@@ -154,7 +154,7 @@ const durationLabel = computed(() =>
 
 .catalog-card__cover {
   position: relative;
-  aspect-ratio: 3 / 4;
+  aspect-ratio: var(--catalog-cover-ratio);
   background: var(--app-surface-2);
 }
 
@@ -194,28 +194,37 @@ const durationLabel = computed(() =>
 .catalog-card__body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 14px 15px 16px;
+  gap: var(--card-body-gap);
+  padding: var(--card-body-padding);
+  /* Резерв под заголовок в две строки и даты: плитки в ряду не «прыгают».
+     То же значение использует скелетон карточки. */
+  min-height: var(--card-body-min-height);
 }
 
 .catalog-card__title {
-  font-size: 1rem;
+  font-size: var(--card-title-size);
   font-weight: 700;
-  line-height: 1.25;
+  line-height: var(--card-title-line);
+  display: -webkit-box;
+  -webkit-line-clamp: var(--card-title-lines);
+  line-clamp: var(--card-title-lines);
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .catalog-card__verdict {
-  font-size: 0.83rem;
-  line-height: 1.4;
+  font-size: var(--card-verdict-size);
+  line-height: var(--card-verdict-line);
   display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: var(--card-verdict-lines);
+  line-clamp: var(--card-verdict-lines);
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
 .catalog-card__meta {
-  font-size: 0.75rem;
+  font-size: var(--card-meta-size);
+  line-height: var(--card-meta-line);
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
@@ -226,8 +235,8 @@ const durationLabel = computed(() =>
   display: flex;
   flex-wrap: wrap;
   gap: 2px 8px;
-  font-size: 0.72rem;
-  line-height: 1.35;
+  font-size: var(--card-dates-size);
+  line-height: var(--card-dates-line);
 }
 
 .catalog-card__dates {
@@ -251,8 +260,7 @@ const durationLabel = computed(() =>
 
 .catalog-card--list {
   display: grid;
-  grid-template-columns: 75px minmax(0, 1fr);
-  min-height: 100px;
+  grid-template-columns: var(--row-cover-width) minmax(0, 1fr);
   transition: box-shadow 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
 }
 
@@ -265,7 +273,6 @@ const durationLabel = computed(() =>
 
 .catalog-row__cover {
   overflow: hidden;
-  min-height: 100px;
   background: var(--app-surface-2);
 }
 
@@ -279,16 +286,17 @@ const durationLabel = computed(() =>
 .catalog-row__fallback {
   width: 100%;
   height: 100%;
-  min-height: 100px;
   font-size: 1.1rem;
 }
 
 .catalog-row__body {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--row-body-gap);
   min-width: 0;
-  padding: 9px 16px 10px;
+  padding: var(--row-body-padding);
+  /* Резерв: заголовок, вывод, бейдж и даты — как в скелетоне строки */
+  min-height: var(--row-body-min-height);
 }
 
 .catalog-row__head {
@@ -300,9 +308,9 @@ const durationLabel = computed(() =>
 
 .catalog-row__title {
   min-width: 0;
-  font-size: 0.98rem;
+  font-size: var(--row-title-size);
   font-weight: 700;
-  line-height: 1.2;
+  line-height: var(--row-title-line);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -314,11 +322,11 @@ const durationLabel = computed(() =>
 
 .catalog-row__verdict {
   max-width: 86ch;
-  font-size: 0.82rem;
-  line-height: 1.4;
+  font-size: var(--row-verdict-size);
+  line-height: var(--row-verdict-line);
   display: -webkit-box;
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
+  -webkit-line-clamp: var(--row-verdict-lines);
+  line-clamp: var(--row-verdict-lines);
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -329,7 +337,7 @@ const durationLabel = computed(() =>
   flex-wrap: wrap;
   gap: 6px 12px;
   margin-top: auto;
-  padding-top: 2px;
+  padding-top: var(--row-foot-pad);
 }
 
 .catalog-row__badges {
@@ -343,49 +351,28 @@ const durationLabel = computed(() =>
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  font-size: 0.72rem;
+  font-size: var(--row-meta-size);
+  line-height: var(--row-meta-line);
 }
 
 .catalog-row__dates {
-  font-size: 0.7rem;
+  gap: 2px 8px;
+  font-size: var(--row-dates-size);
+  line-height: var(--row-dates-line);
 }
 
 @media (max-width: 640px) {
-  .catalog-card--list {
-    grid-template-columns: 72px minmax(0, 1fr);
-    min-height: 96px;
-  }
-
-  .catalog-row__cover,
-  .catalog-row__fallback {
-    min-height: 96px;
-  }
-
   .catalog-row__fallback {
     font-size: 1rem;
-  }
-
-  .catalog-row__body {
-    gap: 3px;
-    padding: 8px 12px 8px 13px;
   }
 
   .catalog-row__head {
     gap: 8px;
   }
 
-  .catalog-row__title {
-    font-size: 0.92rem;
-  }
-
-  .catalog-row__verdict {
-    font-size: 0.78rem;
-  }
-
   .catalog-row__foot {
     flex-wrap: nowrap;
     gap: 4px 8px;
-    padding-top: 1px;
   }
 
   .catalog-row__badges {
@@ -397,14 +384,12 @@ const durationLabel = computed(() =>
     min-width: 0;
     display: block;
     overflow: hidden;
-    font-size: 0.68rem;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
 
   .catalog-row__dates {
-    gap: 2px 6px;
-    font-size: 0.68rem;
+    gap: var(--row-dates-gap) 6px;
   }
 }
 </style>

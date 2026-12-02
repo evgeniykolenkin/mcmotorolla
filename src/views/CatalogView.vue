@@ -3,12 +3,12 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
-import Skeleton from 'primevue/skeleton'
 import SelectButton from 'primevue/selectbutton'
 import CatalogHero from '../components/CatalogHero.vue'
 import CatalogStats from '../components/CatalogStats.vue'
 import CatalogToolbar from '../components/CatalogToolbar.vue'
 import CatalogCard from '../components/CatalogCard.vue'
+import CatalogCardSkeleton from '../components/CatalogCardSkeleton.vue'
 import EmptyState from '../components/EmptyState.vue'
 import ScrollTopButton from '../components/ScrollTopButton.vue'
 import { getCatalog } from '../config/catalogs'
@@ -61,7 +61,7 @@ watch(viewMode, (value) => {
 })
 
 const resultsTitle = computed(() => {
-  if (loading.value && !loaded.value) return `Загружаем ${catalog.labels.plural}…`
+  if (!loaded.value && !error.value) return `Загружаем ${catalog.labels.plural}…`
 
   const total = catalog.labels.total(stats.value.count)
   return search.value.trim()
@@ -118,28 +118,12 @@ function openCreate() {
         <h2 class="section-title">{{ resultsTitle }}</h2>
       </div>
 
-      <div v-if="loading && !loaded" :class="resultsClass">
-        <template v-if="viewMode === 'grid'">
-          <div v-for="index in 6" :key="index" class="skeleton-card surface">
-            <Skeleton height="180px" border-radius="0" />
-            <div class="skeleton-card__body">
-              <Skeleton height="14px" width="80%" />
-              <Skeleton height="12px" width="55%" />
-            </div>
-          </div>
-        </template>
-        <template v-else>
-          <div v-for="index in 6" :key="index" class="skeleton-row surface">
-            <div class="skeleton-row__cover">
-              <Skeleton border-radius="0" />
-            </div>
-            <div class="skeleton-row__body">
-              <Skeleton height="14px" width="46%" />
-              <Skeleton height="12px" width="82%" />
-              <Skeleton height="11px" width="34%" />
-            </div>
-          </div>
-        </template>
+      <div v-if="!loaded && !error" :class="resultsClass">
+        <CatalogCardSkeleton
+          v-for="index in 6"
+          :key="index"
+          :layout="viewMode"
+        />
       </div>
 
       <div v-else-if="filteredItems.length" :class="resultsClass">
@@ -262,64 +246,12 @@ function openCreate() {
   gap: 12px;
 }
 
-.skeleton-card {
-  overflow: hidden;
-}
-
-.skeleton-card__body {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px;
-}
-
-.skeleton-row {
-  display: grid;
-  grid-template-columns: 75px minmax(0, 1fr);
-  min-height: 100px;
-  overflow: hidden;
-}
-
-.skeleton-row__cover {
-  min-width: 0;
-  background: var(--app-surface-2);
-}
-
-.skeleton-row__cover :deep(.p-skeleton) {
-  width: 100%;
-  height: 100%;
-  min-height: 100px;
-  border-radius: 0;
-}
-
-.skeleton-row__body {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 6px;
-  padding: 10px 16px;
-}
-
 
 @media (max-width: 640px) {
   .view-toggle :deep(.p-togglebutton),
   .view-toggle :deep(.p-togglebutton:first-child),
   .view-toggle :deep(.p-togglebutton:last-child) {
     width: 30px;
-  }
-
-  .skeleton-row {
-    grid-template-columns: 72px minmax(0, 1fr);
-    min-height: 96px;
-  }
-
-  .skeleton-row__cover :deep(.p-skeleton) {
-    min-height: 96px;
-  }
-
-  .skeleton-row__body {
-    gap: 5px;
-    padding: 8px 12px;
   }
 }
 </style>

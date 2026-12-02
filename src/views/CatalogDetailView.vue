@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
@@ -7,13 +7,16 @@ import Button from 'primevue/button'
 import Skeleton from 'primevue/skeleton'
 import Message from 'primevue/message'
 import CatalogDetail from '../components/CatalogDetail.vue'
-import CatalogFormDialog from '../components/CatalogFormDialog.vue'
 import CommentsSection from '../components/CommentsSection.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { getCatalog } from '../config/catalogs'
 import { useCatalog } from '../composables/useCatalog'
 import { useAuth } from '../composables/useAuth'
 import { commentsAvailable } from '../services/commentsRepository'
+
+// Форма нужна только владельцу и только по кнопке — грузим отдельным чанком,
+// чтобы не тянуть её в основной бандл из-за статического импорта страницы.
+const CatalogFormDialog = defineAsyncComponent(() => import('../components/CatalogFormDialog.vue'))
 
 const props = defineProps({
   catalogKey: { type: String, default: 'games' }
@@ -25,7 +28,7 @@ const confirm = useConfirm()
 const toast = useToast()
 
 const catalog = getCatalog(props.catalogKey)
-const { findBySlug, loading, loaded, error, ensureLoaded, refresh, remove } = useCatalog(catalog)
+const { findBySlug, loaded, error, ensureLoaded, refresh, remove } = useCatalog(catalog)
 const { isOwner } = useAuth()
 
 const slug = computed(() => String(route.params.slug ?? ''))
@@ -36,10 +39,10 @@ const editing = ref(null)
 onMounted(ensureLoaded)
 
 watch(
-  [item, error, loading, loaded],
-  ([value, loadError, isLoading, isLoaded]) => {
+  [item, error, loaded],
+  ([value, loadError, isLoaded]) => {
     if (value) document.title = `${value.title} · mcmotorolla`
-    else if (isLoading && !isLoaded) document.title = `Загрузка · mcmotorolla`
+    else if (!isLoaded && !loadError) document.title = `Загрузка · mcmotorolla`
     else if (loadError) document.title = `${catalog.labels.listTitle} не загрузились · mcmotorolla`
     else document.title = `${catalog.labels.notFoundTitle} · mcmotorolla`
   },
@@ -117,13 +120,35 @@ function askDelete() {
         @click="goBack"
       />
 
-      <div v-if="loading && !loaded" class="detail-skeleton">
-        <Skeleton height="420px" border-radius="18px" />
+      <div v-if="!loaded && !error" class="detail-skeleton" aria-hidden="true">
+        <div class="detail-skeleton__cover">
+          <Skeleton width="100%" height="100%" border-radius="18px" />
+        </div>
+
         <div class="detail-skeleton__content">
-          <Skeleton height="34px" width="60%" />
-          <Skeleton height="18px" width="40%" />
-          <Skeleton height="120px" />
-          <Skeleton height="160px" />
+          <div class="detail-skeleton__top">
+            <div class="detail-skeleton__headline">
+              <Skeleton width="100%" height="var(--detail-title-lh)" />
+              <Skeleton width="64%" height="var(--detail-title-lh)" />
+            </div>
+            <Skeleton width="40%" height="calc(1rem * 1.55)" />
+          </div>
+
+          <Skeleton width="150px" height="50px" border-radius="16px" />
+          <Skeleton width="72%" height="26px" />
+          <Skeleton height="81px" border-radius="14px" />
+
+          <div class="detail-skeleton__review">
+            <Skeleton
+              v-for="line in 6"
+              :key="line"
+              :width="line === 6 ? '62%' : '100%'"
+              height="var(--detail-review-lh)"
+            />
+          </div>
+
+          <!-- Место секции комментариев: она появляется сразу после контента -->
+          <div class="detail-skeleton__comments"></div>
         </div>
       </div>
 
@@ -190,19 +215,55 @@ function askDelete() {
 
 .detail-skeleton {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-columns: var(--detail-cover-width) minmax(0, 1fr);
   gap: 28px;
+  align-items: start;
+}
+
+/* Обложка 2:3 — та же высота, что у настоящей карточки (300 × 450) */
+.detail-skeleton__cover {
+  aspect-ratio: var(--detail-cover-ratio);
 }
 
 .detail-skeleton__content {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
+  min-width: 0;
+}
+
+.detail-skeleton__top {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.detail-skeleton__headline {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Шесть строк резервируют высоту среднего отзыва */
+.detail-skeleton__review {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(var(--detail-review-lh) * var(--detail-review-lines));
+}
+
+/* Ровно столько занимает секция комментариев без списка */
+.detail-skeleton__comments {
+  min-height: var(--detail-comments-height);
 }
 
 @media (max-width: 820px) {
   .detail-skeleton {
     grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .detail-skeleton__cover {
+    max-width: 240px;
   }
 }
 </style>

@@ -433,6 +433,13 @@ Publishable key публичный — доступ к строкам огран
 - Пока настройки грузятся, в главной секции и на месте аватарки видны скелетоны: дефолтные
   тексты не мигают. Если база ответила ошибкой, скелетоны снимаются и сразу показываются
   дефолты из `src/config/content.js`.
+- Геометрия скелетонов совпадает с загруженным контентом: отступы, кегли и межстрочные
+  интервалы карточек, строк списка, hero и детальной страницы заданы переменными
+  `--card-*`, `--row-*`, `--hero-*`, `--detail-*` в `src/styles/base.css`, а `min-height`
+  резервирует место под две строки заголовка и даты. Скелетоны
+  (`CatalogCardSkeleton.vue`, `CatalogPageSkeleton.vue`) читают те же переменные, поэтому
+  после ответа базы блоки не меняют высоту (CLS ≈ 0). Заголовок карточки обрезается
+  двумя строками (`-webkit-line-clamp`), плитки в ряду одной высоты.
 - Соцсети живут кнопками в главной секции и ссылками в подвале: в шапке остались
   аватарка, «Игры», переключатель темы и кнопка «Панель админа».
 - Кнопка «Добавить» из шапки убрана: добавление игры — через «Панель админа» в шапке
@@ -473,8 +480,9 @@ Publishable key публичный — доступ к строкам огран
 
 ```
 src/
-  components/     AppHeader, CatalogCard, CatalogDetail, CatalogFormDialog,
-                  CatalogToolbar, CatalogStats, AdminCatalogTabs, AdminCatalogPanel,
+  components/     AppHeader, CatalogCard, CatalogCardSkeleton, CatalogPageSkeleton,
+                  CatalogDetail, CatalogFormDialog, CatalogToolbar, CatalogStats,
+                  AdminCatalogTabs, AdminCatalogPanel,
                   AdminCommentsPanel (вкладка «Комментарии»),
                   CatalogHero, RatingBadge, RatingInput, CommentsSection, CommentItem,
                   CommentForm, CommentBell, LoginPanel, EmptyState, ScrollTopButton,
@@ -501,7 +509,8 @@ src/
                   settingsRepository.js (тексты сайта) + supabase/localSettingsRepo.js,
                   mediaRepo.js (загрузка картинок в Storage),
                   commentsRepository.js (фасад комментариев) + supabaseCommentsRepo.js
-  styles/         base.css — токены (в т.ч. --control-h и --app-header-height),
+  styles/         base.css — токены (в т.ч. --control-h, --app-header-height и
+                  геометрия каталога --card-* / --row-* / --hero-* / --detail-*),
                   тёмная/светлая тема, markdown; catalog-form.css и admin-catalog.css —
                   общие стили формы и таблицы каталога
   utils/          slugify, format (даты, оценки, статусы, цвета), image (сжатие),
