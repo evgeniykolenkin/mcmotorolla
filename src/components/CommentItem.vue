@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import Button from 'primevue/button'
 import CommentReactions from './CommentReactions.vue'
+import { avatarSrc } from '../config/avatars'
 import { formatDateTime, formatRelativeTime } from '../utils/format'
 
 const props = defineProps({
@@ -31,6 +32,9 @@ const initials = computed(() => {
 })
 const timeLabel = computed(() => formatRelativeTime(props.comment.createdAt))
 const exactTime = computed(() => formatDateTime(props.comment.createdAt))
+// Аватарка — только из предустановленного набора: неизвестный id (старые
+// комментарии, подмена) даёт пустую строку и прежние инициалы/иконку гостя.
+const avatarImage = computed(() => avatarSrc(props.comment.avatarId))
 
 function reply() {
   if (!props.deleting) emit('reply', props.comment)
@@ -47,9 +51,25 @@ function remove() {
     class="comment"
     :class="{ 'comment--reply': isReply, 'comment--highlight': highlighted }"
   >
-    <div class="comment__avatar" :class="{ 'comment__avatar--anon': isAnonymous }" aria-hidden="true">
-      <i v-if="isAnonymous" class="pi pi-user" />
-      <span v-else>{{ initials }}</span>
+    <div
+      class="comment__avatar"
+      :class="{ 'comment__avatar--anon': isAnonymous && !avatarImage }"
+      aria-hidden="true"
+    >
+      <img
+        v-if="avatarImage"
+        :src="avatarImage"
+        alt=""
+        width="38"
+        height="38"
+        loading="lazy"
+        decoding="async"
+        class="comment__avatar-img"
+      />
+      <template v-else>
+        <i v-if="isAnonymous" class="pi pi-user" />
+        <span v-else>{{ initials }}</span>
+      </template>
     </div>
 
     <div class="comment__main">
@@ -145,6 +165,15 @@ function remove() {
   font-weight: 800;
   line-height: 1;
   text-transform: uppercase;
+  /* Картинка аватарки — квадрат: скругляем её сами, без «уголков» */
+  overflow: hidden;
+}
+
+.comment__avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .comment__avatar--anon {

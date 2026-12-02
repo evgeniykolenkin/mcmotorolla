@@ -4,6 +4,7 @@ import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Textarea from 'primevue/textarea'
+import AvatarPicker from './AvatarPicker.vue'
 import EmojiPicker from './EmojiPicker.vue'
 import { COMMENT_BODY_MAX } from '../config/comments'
 import { useGuestIdentity } from '../composables/useGuestIdentity'
@@ -17,7 +18,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['submit', 'cancel', 'typing'])
 
-const { authorName } = useGuestIdentity()
+const { authorName, avatarId } = useGuestIdentity()
 const body = ref('')
 const localError = ref('')
 const bodyRef = ref(null)
@@ -90,6 +91,7 @@ function submit() {
 
   emit('submit', {
     authorName: String(authorName.value ?? '').trim(),
+    avatarId: avatarId.value,
     body: body.value.trim()
   })
 }
@@ -120,6 +122,7 @@ defineExpose({ resetBody })
     </div>
 
     <div class="comment-form__who">
+      <AvatarPicker v-model="avatarId" />
       <InputText
         v-model="authorName"
         placeholder="Аноним"
@@ -251,8 +254,15 @@ defineExpose({ resetBody })
     padding: 12px;
   }
 
+  /* Аватарка и ник остаются в одной строке, подсказка уходит под них */
   .comment-form__name {
-    width: 100%;
+    flex: 1 1 140px;
+    width: auto;
+    min-width: 0;
+  }
+
+  .comment-form__hint {
+    flex: 1 1 100%;
   }
 
   .comment-form__footer {

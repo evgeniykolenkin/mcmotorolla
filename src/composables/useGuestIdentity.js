@@ -1,5 +1,6 @@
 import { ref, watch } from 'vue'
 import { COMMENT_AUTHOR_MAX } from '../config/comments'
+import { isKnownAvatar } from '../config/avatars'
 import { truncateText } from '../utils/text'
 
 /**
@@ -12,9 +13,15 @@ import { truncateText } from '../utils/text'
  * Ник хранится отдельно и необязателен: пустое значение превращается в
  * «Аноним #XXXX» уже в базе. Ник не считается признаком владельца — бейдж
  * администратора нигде не строится по имени.
+ *
+ * Аватарка тоже необязательна и живёт только в localStorage до отправки:
+ * в комментарий уходит её id из предустановленного набора (config/avatars.js),
+ * а пустое значение означает «как раньше» — инициалы или иконку гостя.
+ * Неизвестный id в хранилище сбрасывается: картинку выбираем только из набора.
  */
 const GUEST_KEY = 'mcmotorolla.comment-guest.v1'
 const NAME_KEY = 'mcmotorolla.comment-name.v1'
+const AVATAR_KEY = 'mcmotorolla.comment-avatar.v1'
 
 function readStorage(key) {
   try {
@@ -61,6 +68,19 @@ watch(authorName, (value) => {
   writeStorage(NAME_KEY, clipped.trim())
 })
 
+const storedAvatarId = readStorage(AVATAR_KEY)
+const avatarId = ref(isKnownAvatar(storedAvatarId) ? storedAvatarId : '')
+// Мусор в хранилище (старое значение, ручная правка) не оставляем: иначе он
+// останется в localStorage и всплывёт в другой вкладке.
+if (storedAvatarId && !avatarId.value) writeStorage(AVATAR_KEY, '')
+
+watch(avatarId, (value) => {
+  const id = isKnownAvatar(value) ? String(value) : ''
+  // Значение могло прийти не из пикера — оставляем только id из набора.
+  if (id !== value) avatarId.value = id
+  writeStorage(AVATAR_KEY, id)
+})
+
 export function useGuestIdentity() {
-  return { guestId, authorName }
+  return { guestId, authorName, avatarId }
 }

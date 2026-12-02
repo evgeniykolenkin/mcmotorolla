@@ -1,4 +1,5 @@
 import { COMMENT_AUTHOR_MAX, COMMENT_BODY_MAX } from '../config/comments'
+import { isKnownAvatar } from '../config/avatars'
 import { supabase } from './supabaseClient'
 import { countTextLength } from '../utils/text'
 
@@ -12,9 +13,9 @@ const TARGET_COLUMNS = {
 // Для игр используем набор колонок без movie_id: код продолжает работать,
 // даже если 0007_comments_targets.sql ещё не применена.
 const GAME_COMMENT_COLUMNS =
-  'id, game_id, parent_id, author_name, body, created_at, updated_at'
+  'id, game_id, parent_id, author_name, avatar_id, body, created_at, updated_at'
 const MOVIE_COMMENT_COLUMNS =
-  'id, game_id, movie_id, parent_id, author_name, body, created_at, updated_at'
+  'id, game_id, movie_id, parent_id, author_name, avatar_id, body, created_at, updated_at'
 
 function commentColumns(targetType) {
   return targetType === 'movie' ? MOVIE_COMMENT_COLUMNS : GAME_COMMENT_COLUMNS
@@ -26,6 +27,16 @@ function toText(value) {
 
 function targetColumn(targetType) {
   return TARGET_COLUMNS[targetType] ?? TARGET_COLUMNS.game
+}
+
+/**
+ * В БД уходит только id из предустановленного набора. Всё остальное (старое
+ * значение, подмена запроса) превращается в пустую строку — «без аватарки»,
+ * фронт в этом случае рисует инициалы/иконку гостя.
+ */
+function toAvatarId(value) {
+  const id = String(value ?? '').trim().toLowerCase()
+  return isKnownAvatar(id) ? id : ''
 }
 
 /** snake_case из БД → camelCase приложения. */
@@ -40,6 +51,7 @@ function rowToComment(row) {
     movieId: row.movie_id,
     parentId: row.parent_id,
     authorName: row.author_name,
+    avatarId: row.avatar_id ?? '',
     body: row.body,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -55,6 +67,16 @@ function toError(error) {
       'В Supabase не выполнена миграция комментариев — запустите supabase/0004_comments.sql'
     )
   }
+  // Проверяем до общей «column ... does not exist»: без колонки avatar_id
+  // подсказка должна вести в 0013, а не в 0004.
+  if (/avatar_id/i.test(message) && /(does not exist|schema cache|unknown)/i.test(message)) {
+    return new Error(
+      'В Supabase не выполнена миграция аватарок — запустите supabase/0013_comment_avatars.sql'
+    )
+  }
+  if (/comments_avatar_id_format/i.test(message)) {
+    return new Error('Неизвестная аватарка — выберите из набора')
+  }
   if (/movie_id/i.test(message)) {
     return new Error(
       'В Supabase не выполнена миграция комментариев для фильмов — запустите supabase/0007_comments_targets.sql'
@@ -67,7 +89,8 @@ function toError(error) {
   }
   if (/permission denied for table comments|permission denied for relation comments/i.test(message)) {
     return new Error(
-      'Нет доступа к комментариям: выполните supabase/0004_comments.sql и проверьте гранты'
+      'Нет доступа к комментариям: выполните supabase/0004_comments.sql, ' +
+        'supabase/0013_comment_avatars.sql и проверьте гранты'
     )
   }
   if (/row-level security/i.test(message)) {
@@ -182,7 +205,7 @@ export async function countByTarget(targetType, targetId) {
 // published тоже запрашиваем — уведомление о комментарии к снятому с публикации
 // материалу вести некуда.
 const FEED_COLUMNS =
-  'id, game_id, movie_id, parent_id, author_name, body, created_at, guest_id,' +
+  'id, game_id, movie_id, parent_id, author_name, avatar_id, body, created_at, guest_id,' +
   ' games(title, slug, published), movies(title, slug, published)'
 
 function rowToFeedItem(row) {
@@ -198,6 +221,7 @@ function rowToFeedItem(row) {
     targetPublished: target?.published !== false,
     parentId: row.parent_id,
     authorName: row.author_name,
+    avatarId: row.avatar_id ?? '',
     body: row.body,
     createdAt: row.created_at,
     guestId: row.guest_id
@@ -322,6 +346,7 @@ export async function create({
   targetId,
   parentId = null,
   authorName,
+  avatarId = '',
   body,
   guestId
 }) {
@@ -332,6 +357,7 @@ export async function create({
     [targetColumn(targetType)]: targetId,
     parent_id: parentId || null,
     author_name: input.authorName,
+    avatar_id: toAvatarId(avatarId),
     body: input.body,
     guest_id: guestId || crypto.randomUUID()
   }

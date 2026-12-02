@@ -132,7 +132,7 @@ export function useComments(targetType, targetId) {
   }
 
 
-  async function addComment({ authorName, body }) {
+  async function addComment({ authorName, body, avatarId }) {
     if (!currentId.value || submitting.value) {
       if (!currentId.value) throw new Error('Не указан объект для комментария')
       return null
@@ -146,6 +146,7 @@ export function useComments(targetType, targetId) {
         targetId: currentId.value,
         parentId: null,
         authorName,
+        avatarId,
         body,
         guestId: guestId.value
       })
@@ -160,7 +161,7 @@ export function useComments(targetType, targetId) {
     }
   }
 
-  async function addReply(thread, { authorName, body }) {
+  async function addReply(thread, { authorName, body, avatarId }) {
     if (!thread?.id) throw new Error('Комментарий для ответа не найден')
     if (submitting.value) return null
     const repo = requireRepository()
@@ -172,6 +173,7 @@ export function useComments(targetType, targetId) {
         targetId: currentId.value,
         parentId: thread.id,
         authorName,
+        avatarId,
         body,
         guestId: guestId.value
       })
