@@ -34,18 +34,26 @@ import { formatDateTime, formatRelativeTime } from "../utils/format";
  * крошечный запрос — время самой свежей строки, а не весь фид) живёт в общем
  * пробнике `useCommentsProbe`. По его сигналу обновляются и список здесь, и
  * счётчик в шапке — одним тиком, поэтому плашка «появились новые» и бейдж
- * колокольчика не расходятся по времени. Если пользователь смотрит первую
- * страницу без поиска и фильтра, список тихо перезапрашивается (без маски
+ * колокольчика не расходятся по времени. Второй сигнал — пересчёт фида
+ * колокольчика (`revision`): его ручное обновление (наведение или клик по
+ * колокольчику) идёт мимо пробника и мгновенно двигает бейджи, так что без этой
+ * подписки таблица отставала бы до ближайшего тика. Если пользователь смотрит
+ * первую страницу без поиска и фильтра, список тихо перезапрашивается (без маски
  * загрузки и без сброса прокрутки). В остальных случаях — на странице дальше
  * первой, в поиске или в фильтре — тихо подменять строки нельзя: это сдвинет
- * то, что человек читает. Тогда появляется плашка «новые комментарии» и
- * подсвечивается кнопка «Обновить».
+ * то, что человек читает. Тогда появляется плашка «новые комментарии», а кнопка
+ * «Обновить» становится основной (primary) с точкой.
  */
 const router = useRouter();
 const confirm = useConfirm();
 const toast = useToast();
-const { markSeen, refresh: refreshNotifications, isNew } =
-  useCommentNotifications();
+const {
+  items: feedItems,
+  revision: feedRevision,
+  markSeen,
+  refresh: refreshNotifications,
+  isNew,
+} = useCommentNotifications();
 const {
   latestAt,
   start: startProbe,
@@ -90,6 +98,11 @@ let searchTimer = null;
 // Сброс фильтров из плашки «новые комментарии» уже сам перезагружает страницу:
 // флаг гасит лишний запрос через debounce.
 let skipFilterReload = false;
+// Пока панель уточняет верхнюю границу через `latestCreatedAt` (страница дальше
+// первой, поиск, фильтр), сравнивать фид колокольчика не с чем: `latestKnownAt`
+// ещё старый. Без этого флага сигнал `revision` ложно зажигал бы подсветку сразу
+// после ручного обновления — ровно в тот момент, когда пользователь её погасил.
+let syncingLatest = false;
 
 const totalAll = computed(() => counts.value.games + counts.value.movies);
 const searchApplied = computed(
@@ -125,6 +138,15 @@ onBeforeUnmount(() => {
   stopProbe();
 });
 
+/**
+ * Что делать, когда в базе появилось что-то новее показанного. Тихо подменяем
+ * строки только там, где это не сдвинет читаемое; иначе — плашка и подсветка.
+ */
+function onNewSignal() {
+  if (canAutoRefresh.value) silentRefresh();
+  else pendingNew.value = true;
+}
+
 // Сигнал пробника: в базе появилось что-то новее показанного. Колокольчик в этот
 // же момент перезапрашивает свой фид, поэтому бейдж и таблица меняются вместе.
 watch(latestAt, () => {
@@ -136,8 +158,23 @@ watch(latestAt, () => {
     return;
   }
 
-  if (canAutoRefresh.value) silentRefresh();
-  else pendingNew.value = true;
+  onNewSignal();
+});
+
+// Второй сигнал — пересчёт фида колокольчика. Ручное обновление (наведение или
+// клик по колокольчику) бейджи двигает сразу, а `latestAt` при этом не меняется:
+// без этой подписки таблица догоняла бы только на ближайшем тике. Слушаем
+// счётчик, а не `unread`: при замене одного непрочитанного другим длина та же.
+watch(feedRevision, () => {
+  // Явная загрузка или уже идущее тихое обновление сами покажут свежие данные.
+  if (loading.value || refreshing.value || syncingLatest) return;
+
+  // Колокольчик перезапрашивает фид и без новых строк. Обновляем таблицу, только
+  // если верхушка фида новее того, что она уже показала.
+  const newest = feedItems.value[0]?.createdAt ?? "";
+  if (parseTime(newest) <= parseTime(latestKnownAt.value)) return;
+
+  onNewSignal();
 });
 
 // Фильтр и поиск меняют первую страницу. Небольшая задержка на ввод, чтобы не
@@ -193,10 +230,14 @@ async function loadPage({ silent = false } = {}) {
       // новые он «увидел» (или сознательно отложил). Иначе подсветка загоралась
       // бы снова через две минуты на ровном месте. Запрос дешёвый (один created_at)
       // и не задерживает отрисовку.
+      syncingLatest = true;
       commentsRepository
         .latestCreatedAt()
         .then(rememberLatestAt)
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          syncingLatest = false;
+        });
     }
 
     return true;
@@ -414,8 +455,8 @@ async function afterDelete() {
         <Button
           label="Обновить"
           icon="pi pi-refresh"
-          severity="secondary"
-          outlined
+          :severity="pendingNew ? 'primary' : 'secondary'"
+          :outlined="!pendingNew"
           :loading="loading"
           @click="onRefresh"
         />
@@ -656,9 +697,9 @@ async function afterDelete() {
   pointer-events: none;
 }
 
-.comments-refresh.is-stale :deep(.p-button.p-button-outlined) {
-  border-color: var(--app-accent);
-  color: var(--app-accent);
+/* Кнопка стала основной (primary) — акцентная рамка больше не нужна, остаётся
+   мягкий пульс, чтобы глаз зацепился за неё в панели инструментов. */
+.comments-refresh.is-stale :deep(.p-button) {
   animation: comments-refresh-pulse 2.4s ease-in-out infinite;
 }
 
@@ -692,7 +733,7 @@ async function afterDelete() {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .comments-refresh.is-stale :deep(.p-button.p-button-outlined) {
+  .comments-refresh.is-stale :deep(.p-button) {
     animation: none;
   }
 }

@@ -26,7 +26,12 @@ import { useCommentsProbe } from "./useCommentsProbe";
  *   * свои комментарии (тот же guest_id) в уведомления не попадают;
  *   * любой сбой сети просто оставляет прежний список — ошибки не вылезают в UI;
  *   * своего таймера нет: опрос идёт по сигналу пробника, поэтому колокольчик и
- *     список админа обновляются одним тиком; пока вкладка скрыта, проверок нет.
+ *     список админа обновляются одним тиком; пока вкладка скрыта, проверок нет;
+ *   * `revision` — счётчик пересчётов фида. Он нужен как событие «фид обновился»
+ *     для тех, кто подписан, но не владеет списком: панель админа догоняет
+ *     таблицу и при ручном `refresh()` колокольчика, который идёт мимо пробника.
+ *     Длину фида (`unread`) для этого использовать нельзя: при замене одного
+ *     непрочитанного другим она не меняется, а удаление её вообще не уменьшает.
  */
 const BASELINE_KEY = "mcmotorolla.comments-baseline.v1";
 const SEEN_IDS_KEY = "mcmotorolla.comments-seen-ids.v1";
@@ -99,6 +104,10 @@ const seenIds = ref(readStoredSeenIds());
 const ready = ref(false);
 const pending = ref(false);
 const error = ref("");
+// Монотонный счётчик: растёт после каждого пересчёта фида. Подписчикам, которым
+// нужен не список, а факт «фид обновлён» (панель админа), длина `unread` не
+// годится: 1→1 и удаление старых строк её не двигают.
+const revision = ref(0);
 
 let started = false;
 let inFlight = false;
@@ -165,6 +174,9 @@ async function poll() {
     items.value = rows.filter(isNew);
     error.value = "";
     ready.value = true;
+    // Единственное место, где фид реально пересчитан: тик пробника, возврат на
+    // вкладку, ручное обновление колокольчика. Панель админа подписана сюда.
+    revision.value += 1;
   } catch (err) {
     error.value = err?.message ?? "Не удалось проверить комментарии";
   } finally {
@@ -228,6 +240,7 @@ export function useCommentNotifications() {
   return {
     items,
     unread,
+    revision,
     ready,
     pending,
     error,
