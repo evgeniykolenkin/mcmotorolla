@@ -115,27 +115,6 @@ async function doSignOut() {
           <h1 class="admin-head__title">
             {{ isCommentsTab ? "Комментарии" : activeCatalog.admin.title }}
           </h1>
-          <p v-if="isCommentsTab" class="admin-head__subtitle muted">
-            Всё, что пишут к играм и фильмам — новые сверху. Клик по строке
-            открывает материал и подсвечивает комментарий.
-          </p>
-        </div>
-
-        <div v-if="isOwner" class="admin-head__actions">
-          <Button
-            v-if="!isCommentsTab"
-            :label="activeCatalog.admin.addLabel"
-            icon="pi pi-plus"
-            @click="openCreate"
-          />
-          <ThemeMenu />
-          <Button
-            label="Выйти"
-            icon="pi pi-sign-out"
-            outlined
-            severity="danger"
-            @click="doSignOut"
-          />
         </div>
       </header>
 
@@ -148,7 +127,32 @@ async function doSignOut() {
           VITE_SUPABASE_ANON_KEY, чтобы включить Supabase.
         </Message>
 
-        <AdminCatalogTabs :active="activeTab" :tabs="tabs" @select="selectTab" />
+        <div class="admin-toolbar">
+          <div class="admin-toolbar__tabs">
+            <AdminCatalogTabs
+              :active="activeTab"
+              :tabs="tabs"
+              @select="selectTab"
+            />
+          </div>
+
+          <div class="admin-head__actions">
+            <Button
+              v-if="!isCommentsTab"
+              :label="activeCatalog.admin.addLabel"
+              icon="pi pi-plus"
+              @click="openCreate"
+            />
+            <ThemeMenu />
+            <Button
+              label="Выйти"
+              icon="pi pi-sign-out"
+              outlined
+              severity="danger"
+              @click="doSignOut"
+            />
+          </div>
+        </div>
 
         <Message
           v-if="activeTab === 'movies' && moviesChecked && !moviesAvailable"
@@ -196,21 +200,51 @@ async function doSignOut() {
   font-size: clamp(1.6rem, 3vw, 2.2rem);
 }
 
-.admin-head__subtitle {
-  font-size: 0.9rem;
-  max-width: 52ch;
-  margin-top: 6px;
+/* Табы и действия — одна строка: кнопки стоят на линии табов, а не вторым
+   рядом в шапке. Заголовок остаётся отдельным блоком над ними. Выравнивание по
+   низу нужно из-за border-bottom у табов — кнопки встают ровно на эту линию. */
+.admin-toolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* Табы забирают свободную ширину и прокручиваются внутри себя, а не растягивают
+   страницу: иначе рядом с кнопками появлялся бы горизонтальный скролл. */
+.admin-toolbar__tabs {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .admin-head__actions {
   display: flex;
   gap: 8px;
+  flex: 0 0 auto;
   flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 @media (max-width: 720px) {
   .admin-head {
     align-items: flex-start;
+  }
+}
+
+/* Переход в колонку происходит раньше, чем ломается шапка: уже на планшете
+   кнопки вместе с табами не помещаются в одну строку и начали бы поджимать
+   вкладки. Кнопки сверху: они остаются на первом экране и не уезжают под
+   горизонтально прокручиваемый список вкладок. */
+@media (max-width: 860px) {
+  .admin-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .admin-head__actions {
+    order: -1;
+    justify-content: flex-start;
   }
 }
 </style>
