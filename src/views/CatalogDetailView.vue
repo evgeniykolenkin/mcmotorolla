@@ -13,7 +13,7 @@ import EmptyState from '../components/EmptyState.vue'
 import { getCatalog } from '../config/catalogs'
 import { useCatalog } from '../composables/useCatalog'
 import { useAuth } from '../composables/useAuth'
-import { applyCatalogContext } from '../utils/catalogContext'
+import { applyCatalogContext, catalogContextQuery } from '../utils/catalogContext'
 import { commentsAvailable } from '../services/commentsRepository'
 
 // Форма нужна только владельцу и только по кнопке — грузим отдельным чанком,
@@ -39,7 +39,9 @@ const {
   remove,
   publish,
   unpublish,
-  publishingId
+  publishingId,
+  search,
+  sortBy
 } = useCatalog(catalog)
 const { isOwner } = useAuth()
 
@@ -70,8 +72,9 @@ watch(
   { immediate: true }
 )
 
-// Vue Router хранит предыдущий адрес в history.state.back, поэтому страница
-// помнит, откуда пришли: из панели админа вернёмся в панель, с каталога — к списку.
+// Vue Router хранит предыдущий адрес в history.state.back. Кнопке «Назад» он уже
+// не нужен (она всегда ведёт в список раздела), а вот возврату после удаления —
+// да: из панели админа уходим в панель, из остальных мест — к списку.
 function previousPath() {
   return String(router.options.history.state.back ?? '')
 }
@@ -82,12 +85,31 @@ function backRoute() {
     : { name: catalog.routes.list }
 }
 
+// «Назад» ведёт в список раздела, а не «куда пришёл»: карточку открывают из
+// панели админа, по прямой ссылке или из ленты «Рядом по подборке», и возврат
+// по истории уводил с сайта или в чужие разделы. Поиск и сортировку передаём
+// в адрес — список откроется таким же, каким его видел посетитель.
+//
+// Если предыдущая страница и есть список этого же раздела, обычный back лучше:
+// сохраняется прокрутка и не появляется дубликат записи в истории. В остальных
+// случаях replace — карточка не остаётся «предыдущей», иначе браузерная
+// «назад» возвращала бы в неё снова.
 function goBack() {
-  if (previousPath().startsWith('/')) {
+  const listRoute = router.resolve({ name: catalog.routes.list })
+  const previous = previousPath()
+  const cameFromList =
+    previous.startsWith('/') &&
+    new URL(previous, window.location.origin).pathname === listRoute.path
+
+  if (cameFromList) {
     router.back()
     return
   }
-  router.push({ name: catalog.routes.list })
+
+  router.replace({
+    name: catalog.routes.list,
+    query: catalogContextQuery({ search: search.value, sortBy: sortBy.value })
+  })
 }
 
 function openEdit() {
