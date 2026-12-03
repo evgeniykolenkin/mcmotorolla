@@ -188,10 +188,4 @@ watch(isOwner, (owner) => {
 .footer-social--telegram i {
   color: #2aabee;
 }
-
-@media (max-width: 480px) {
-  .footer-social span {
-    display: none;
-  }
-}
 </style>
