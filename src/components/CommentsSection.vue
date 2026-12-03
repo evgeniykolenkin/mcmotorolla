@@ -16,7 +16,10 @@ import { useComments } from '../composables/useComments'
 const props = defineProps({
   targetType: { type: String, default: 'game' },
   targetId: { type: String, required: true },
-  targetTitle: { type: String, default: '' }
+  targetTitle: { type: String, default: '' },
+  // Черновик: владелец видит накопленные комментарии, но писать, отвечать,
+  // удалять и ставить реакции нельзя — гостям такая запись недоступна.
+  readOnly: { type: Boolean, default: false }
 })
 
 const confirm = useConfirm()
@@ -65,8 +68,19 @@ const commentIds = computed(() =>
 )
 
 watch(commentIds, (ids) => {
+  // В черновике реакции только занимали бы запросы: их всё равно не показываем.
+  if (props.readOnly) return
   loadReactions(ids)
 })
+
+// Публикация прямо со страницы снимает read-only: реакции, которые в черновике
+// не грузили, нужно подтянуть, не дожидаясь перезагрузки.
+watch(
+  () => props.readOnly,
+  (readOnly) => {
+    if (!readOnly && commentIds.value.length) loadReactions(commentIds.value)
+  }
+)
 
 async function onReact(commentId, emoji) {
   try {
@@ -201,6 +215,8 @@ function toggleThread(threadId) {
 }
 
 function startReply(comment, thread) {
+  if (props.readOnly) return
+
   replyError.value = ''
   replyTarget.value = {
     threadId: thread.id,
@@ -295,13 +311,18 @@ function askDelete(comment, thread) {
             {{ total }}
           </span>
         </h2>
-        <p class="comments__hint muted">
+        <p v-if="readOnly" class="comments__hint muted">
+          Черновик: гости комментарии не видят и не могут писать. Всё, что здесь
+          есть, сохранится и появится после публикации.
+        </p>
+        <p v-else class="comments__hint muted">
           Без регистрации. Один уровень ответов, ник можно не указывать.
         </p>
       </div>
     </header>
 
     <CommentForm
+      v-if="!readOnly"
       ref="topForm"
       :submitting="submitting"
       :error="topError"
@@ -340,6 +361,7 @@ function askDelete(comment, thread) {
         <CommentItem
           :comment="thread"
           :is-owner="isOwner"
+          :read-only="readOnly"
           :deleting="deletingId === thread.id"
           :highlighted="highlightId === thread.id"
           :reactions="reactionsFor(thread.id)"
@@ -381,6 +403,7 @@ function askDelete(comment, thread) {
               :comment="reply"
               is-reply
               :is-owner="isOwner"
+              :read-only="readOnly"
               :deleting="deletingId === reply.id"
               :highlighted="highlightId === reply.id"
               :reactions="reactionsFor(reply.id)"
@@ -395,7 +418,7 @@ function askDelete(comment, thread) {
         </div>
 
         <CommentForm
-          v-if="replyTarget && replyTarget.threadId === thread.id"
+          v-if="!readOnly && replyTarget && replyTarget.threadId === thread.id"
           :key="replyTarget.commentId"
           :submitting="submitting"
           :error="replyError"
@@ -412,8 +435,13 @@ function askDelete(comment, thread) {
       <i class="pi pi-comments comments__empty-icon" />
       <p class="comments__empty-title">Пока тихо</p>
       <p class="comments__empty-text muted">
-        <template v-if="targetTitle">Никто ещё не оставил комментарий к «{{ targetTitle }}». </template>
-        Будьте первым — регистрация не нужна.
+        <template v-if="readOnly">
+          Гостевых комментариев пока нет — они появятся, когда запись опубликуют.
+        </template>
+        <template v-else>
+          <template v-if="targetTitle">Никто ещё не оставил комментарий к «{{ targetTitle }}». </template>
+          Будьте первым — регистрация не нужна.
+        </template>
       </p>
     </div>
 

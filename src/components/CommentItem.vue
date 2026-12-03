@@ -9,6 +9,8 @@ const props = defineProps({
   comment: { type: Object, required: true },
   isReply: { type: Boolean, default: false },
   isOwner: { type: Boolean, default: false },
+  // Черновик смотрит только владелец: текст и автор видны, действия — нет.
+  readOnly: { type: Boolean, default: false },
   deleting: { type: Boolean, default: false },
   highlighted: { type: Boolean, default: false },
   reactions: { type: Array, default: () => [] },
@@ -40,11 +42,13 @@ const exactTime = computed(() => formatDateTime(props.comment.createdAt))
 const avatarImage = computed(() => avatarSrc(props.comment.avatarId))
 
 function reply() {
-  if (!props.deleting) emit('reply', props.comment)
+  if (props.readOnly || props.deleting) return
+  emit('reply', props.comment)
 }
 
 function remove() {
-  if (!props.deleting) emit('delete', props.comment)
+  if (props.readOnly || props.deleting) return
+  emit('delete', props.comment)
 }
 </script>
 
@@ -87,7 +91,7 @@ function remove() {
           {{ timeLabel }}
         </time>
 
-        <div class="comment__actions">
+        <div v-if="!readOnly" class="comment__actions">
           <Button
             label="Ответить"
             icon="pi pi-reply"
@@ -116,7 +120,7 @@ function remove() {
       <p class="comment__body">{{ comment.body }}</p>
 
       <CommentReactions
-        v-if="reactionsEnabled"
+        v-if="reactionsEnabled && !readOnly"
         :reactions="reactions"
         :pending-for="reactionPending"
         :disabled="deleting"

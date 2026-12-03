@@ -58,6 +58,9 @@ function createStore(catalog) {
   const loading = ref(false)
   const loaded = ref(false)
   const error = ref(null)
+  // id записи, которая публикуется прямо сейчас: кнопка в подробном просмотре
+  // показывает loading и не даёт нажать второй раз.
+  const publishingId = ref(null)
 
   const search = ref('')
   const sortBy = ref('added')
@@ -171,6 +174,34 @@ function createStore(catalog) {
     items.value = items.value.filter((item) => item.id !== id)
   }
 
+  /**
+   * Публикация и снятие с публикации одним движением: в БД уходит только
+   * published. Возвращает сохранённую запись — стор уже обновлён, поэтому
+   * страница перерисовывается сама (бейдж «Черновик» и кнопки исчезают).
+   */
+  async function setPublished(id, published) {
+    if (!id) throw new Error('Запись не найдена')
+
+    publishingId.value = id
+    try {
+      const saved = await repository.update(id, { published })
+      const index = items.value.findIndex((item) => item.id === saved.id)
+      if (index === -1) items.value.push(saved)
+      else items.value[index] = saved
+      return saved
+    } finally {
+      publishingId.value = null
+    }
+  }
+
+  function publish(id) {
+    return setPublished(id, true)
+  }
+
+  function unpublish(id) {
+    return setPublished(id, false)
+  }
+
   return {
     catalog,
     ALL_CATEGORIES,
@@ -191,6 +222,10 @@ function createStore(catalog) {
     resetFilters,
     findBySlug,
     save,
+    setPublished,
+    publish,
+    unpublish,
+    publishingId,
     remove
   }
 }

@@ -30,7 +30,17 @@ const confirm = useConfirm()
 const toast = useToast()
 
 const catalog = getCatalog(props.catalogKey)
-const { findBySlug, loaded, error, ensureLoaded, refresh, remove } = useCatalog(catalog)
+const {
+  findBySlug,
+  loaded,
+  error,
+  ensureLoaded,
+  refresh,
+  remove,
+  publish,
+  unpublish,
+  publishingId
+} = useCatalog(catalog)
 const { isOwner } = useAuth()
 
 // Контекст из ссылки («/games/elden-ring?sort=rating») должен примениться до
@@ -91,6 +101,71 @@ function onSaved(saved) {
     summary: 'Сохранено',
     detail: saved.title,
     life: 2600
+  })
+}
+
+// Публикация и снятие с публикации прямо со страницы: форма не нужна, но оба
+// перехода меняют видимость записи для всех, поэтому подтверждаем. Запись
+// меняется в общем сторе — бейдж, кнопки и блок комментариев реагируют сами.
+function askPublish() {
+  const target = item.value
+  if (!target) return
+
+  confirm.require({
+    header: catalog.form.publishHeader,
+    message: catalog.form.publishMessage(target.title),
+    icon: 'pi pi-send',
+    rejectProps: { label: 'Отмена', severity: 'secondary', outlined: true },
+    acceptProps: { label: 'Опубликовать', severity: 'success' },
+    accept: async () => {
+      try {
+        const saved = await publish(target.id)
+        toast.add({
+          severity: 'success',
+          summary: 'Опубликовано',
+          detail: saved.title,
+          life: 2600
+        })
+      } catch (err) {
+        toast.add({
+          severity: 'error',
+          summary: 'Не удалось опубликовать',
+          detail: String(err?.message ?? err),
+          life: 4200
+        })
+      }
+    }
+  })
+}
+
+function askUnpublish() {
+  const target = item.value
+  if (!target) return
+
+  confirm.require({
+    header: catalog.form.unpublishHeader,
+    message: catalog.form.unpublishMessage(target.title),
+    icon: 'pi pi-exclamation-triangle',
+    rejectProps: { label: 'Отмена', severity: 'secondary', outlined: true },
+    acceptProps: { label: 'Снять', severity: 'secondary' },
+    accept: async () => {
+      try {
+        const saved = await unpublish(target.id)
+        toast.add({
+          severity: 'success',
+          summary: 'Снято с публикации',
+          detail: saved.title,
+          life: 2600
+        })
+      } catch (err) {
+        toast.add({
+          severity: 'error',
+          summary: 'Не удалось снять с публикации',
+          detail: String(err?.message ?? err),
+          life: 4200
+        })
+      }
+    }
   })
 }
 
@@ -165,7 +240,15 @@ function askDelete() {
       </div>
 
       <template v-else-if="item">
-        <CatalogDetail :catalog="catalog" :item="item" @edit="openEdit" @delete="askDelete">
+        <CatalogDetail
+          :catalog="catalog"
+          :item="item"
+          :publishing="publishingId === item.id"
+          @edit="openEdit"
+          @delete="askDelete"
+          @publish="askPublish"
+          @unpublish="askUnpublish"
+        >
           <!-- «Назад» липнет вместе с обложкой — доступна и внизу длинной страницы -->
           <template #aside>
             <Button
@@ -181,7 +264,8 @@ function askDelete() {
 
           <template #after-content>
             <CommentsSection
-              v-if="item.published && commentsAvailable"
+              v-if="(item.published || isOwner) && commentsAvailable"
+              :read-only="!item.published"
               :target-type="catalog.commentsTarget"
               :target-id="item.id"
               :target-title="item.title"

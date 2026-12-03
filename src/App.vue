@@ -36,6 +36,14 @@ ensureMoviesAvailability()
 // окна с выходом курсора за его пределы ошибочно закрывало бы подтверждение.
 let confirmMaskPressed = false
 const confirmDialogPt = {
+  // Диалог по умолчанию растягивался почти на всю ширину окна: короткий вопрос
+  // терялся в пустых полях. Держим его компактным, но не шире экрана.
+  root: {
+    style: {
+      width: '500px',
+      maxWidth: 'calc(100vw - 2rem)'
+    }
+  },
   mask: {
     onMousedown(event) {
       confirmMaskPressed = event.target === event.currentTarget

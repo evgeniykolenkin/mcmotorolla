@@ -10,9 +10,11 @@ import { imageSrc } from '../utils/imageSrc'
 
 const props = defineProps({
   catalog: { type: Object, required: true },
-  item: { type: Object, required: true }
+  item: { type: Object, required: true },
+  // Публикация идёт через родителя — здесь только состояние кнопки.
+  publishing: { type: Boolean, default: false }
 })
-const emit = defineEmits(['edit', 'delete'])
+const emit = defineEmits(['edit', 'delete', 'publish', 'unpublish'])
 
 const { isOwner } = useAuth()
 
@@ -85,6 +87,28 @@ const initials = computed(() =>
         </div>
 
         <div v-if="isOwner" class="detail__actions">
+          <Button
+            v-if="!item.published"
+            label="Опубликовать"
+            icon="pi pi-send"
+            size="small"
+            outlined
+            severity="success"
+            :loading="publishing"
+            :disabled="publishing"
+            @click="emit('publish', item)"
+          />
+          <Button
+            v-else
+            label="Снять с публикации"
+            icon="pi pi-eye-slash"
+            size="small"
+            outlined
+            severity="secondary"
+            :loading="publishing"
+            :disabled="publishing"
+            @click="emit('unpublish', item)"
+          />
           <Button
             label="Редактировать"
             icon="pi pi-pencil"
@@ -239,9 +263,14 @@ const initials = computed(() =>
 
 .detail__actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
   align-items: center;
-  flex: 0 0 auto;
+  /* Три кнопки в одном ряду шире мобильного экрана: контейнер должен уметь
+     сжаться и перенести часть кнопок на вторую строку. */
+  flex: 0 1 auto;
+  max-width: 100%;
 }
 
 .detail__rating {
