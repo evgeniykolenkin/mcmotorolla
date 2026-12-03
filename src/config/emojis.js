@@ -202,7 +202,12 @@ export const REACTION_OPTIONS = [
   { char: '💩', label: 'Какашка' },
   { char: '🔥', label: 'Огонь' },
   { char: '🤣', label: 'Рофл' },
-  { char: '😐', label: 'Покер фейс' }
+  { char: '😐', label: 'Покер фейс' },
+  { char: '👏', label: 'Апплодисменты' },
+  { char: '🙈', label: 'Не вижу' },
+  { char: '🙃', label: 'Перевёрнутая улыбка' },
+  { char: '💯', label: 'Сто' },
+  { char: '✍️', label: 'Записал' }
 ]
 
 export const REACTION_EMOJIS = REACTION_OPTIONS.map((option) => option.char)

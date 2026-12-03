@@ -34,7 +34,7 @@ const { findBySlug, loaded, error, ensureLoaded, refresh, remove } = useCatalog(
 const { isOwner } = useAuth()
 
 // Контекст из ссылки («/games/elden-ring?sort=rating») должен примениться до
-// расчёта ленты «Дальше по подборке»: соседей выбираем в том же порядке.
+// расчёта ленты «Рядом по подборке»: соседей выбираем в том же порядке.
 applyCatalogContext(route.query, catalog)
 
 watch(

@@ -1,14 +1,14 @@
 import { computed, unref } from 'vue'
 import { sortCatalogItems, useCatalog } from './useCatalog'
 import { catalogContextQuery } from '../utils/catalogContext'
-import { selectUpNext } from '../utils/upNext'
+import { selectUpNextWindow } from '../utils/upNext'
 
 /**
- * Подборка «Дальше по подборке» для страницы карточки.
+ * Подборка «Рядом по подборке» для страницы карточки.
  *
  * Соседи берутся из того же упорядоченного списка, что видит пользователь
- * в каталоге: сортировка и поиск уже применены, поэтому «По оценке» даёт
- * следующие по оценке, а поиск — следующие результаты.
+ * в каталоге: сортировка и поиск уже применены, поэтому в середине окна —
+ * текущая запись, а вокруг неё соседи по порядку, а не только «следующие».
  *
  * Если текущая запись не попала в результаты поиска, поиск для подборки
  * отключаем — иначе «соседи по поиску» превратились бы в пустоту.
@@ -40,13 +40,14 @@ export function useUpNext(catalog, current) {
     return matched.value ?? sortCatalogItems(publishedItems.value, sortBy.value, catalog)
   })
 
-  const items = computed(() => {
+  // Окно подборки: текущая запись в середине, по два соседа слева и справа.
+  const entries = computed(() => {
     const value = item.value
     const list = pool.value
     if (!value || !list.length) return []
 
     // Текущая запись — в пуле не всегда: при «кривой» ссылке поиск её отрезал.
-    return selectUpNext(list, value.id)
+    return selectUpNextWindow(list, value.id)
   })
 
   const sortLabel = computed(() => catalog.sort?.[sortBy.value] ?? '')
@@ -57,11 +58,8 @@ export function useUpNext(catalog, current) {
     return sortLabel.value.toLowerCase()
   })
 
-  const subtitle = computed(() => {
-    if (!items.value.length) return ''
-
-    return [scopeLabel.value, String(pool.value.length)].filter(Boolean).join(' · ')
-  })
+  // В подписи только срез подборки: число записей дублирует счётчик каталога.
+  const subtitle = computed(() => (entries.value.length ? scopeLabel.value : ''))
 
   // В резервном режиме поиск ссылкам не передаём: карточки ленты его не проходили.
   const linkContext = computed(() =>
@@ -76,5 +74,5 @@ export function useUpNext(catalog, current) {
     query: catalogContextQuery({ search: search.value, sortBy: sortBy.value })
   }))
 
-  return { items, subtitle, linkContext, allLink }
+  return { entries, subtitle, linkContext, allLink }
 }

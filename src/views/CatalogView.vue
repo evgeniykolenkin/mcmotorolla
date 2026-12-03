@@ -84,7 +84,7 @@ watch(
   () => applyCatalogContext(route.query, catalog)
 )
 
-// Тем же контекстом делятся ссылки карточек — иначе лента «Дальше по подборке»
+// Тем же контекстом делятся ссылки карточек — иначе лента «Рядом по подборке»
 // на странице записи не узнает, в каком порядке показывать соседей.
 const detailContext = computed(() =>
   catalogContextQuery({ search: search.value, sortBy: sortBy.value })

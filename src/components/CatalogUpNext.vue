@@ -1,27 +1,27 @@
 <script setup>
-import { watch } from 'vue'
-import { RouterLink } from 'vue-router'
-import RatingBadge from './RatingBadge.vue'
-import StatusBadge from './StatusBadge.vue'
-import { useAdminTableScroll } from '../composables/useAdminTableScroll'
-import { useUpNext } from '../composables/useUpNext'
-import { imageSrc } from '../utils/imageSrc'
-import { initialsFromTitle } from '../utils/format'
+import { nextTick, onMounted, watch } from "vue";
+import { RouterLink } from "vue-router";
+import RatingBadge from "./RatingBadge.vue";
+import StatusBadge from "./StatusBadge.vue";
+import { useAdminTableScroll } from "../composables/useAdminTableScroll";
+import { useUpNext } from "../composables/useUpNext";
+import { imageSrc } from "../utils/imageSrc";
+import { initialsFromTitle } from "../utils/format";
 
 const props = defineProps({
   catalog: { type: Object, required: true },
-  current: { type: Object, required: true }
-})
+  current: { type: Object, required: true },
+});
 
-const { items, subtitle, linkContext, allLink } = useUpNext(
+const { entries, subtitle, linkContext, allLink } = useUpNext(
   props.catalog,
-  () => props.current
-)
+  () => props.current,
+);
 
 // Та же механика, что у эмодзи-пикера: лента тянется мышью, а клик после
 // перетаскивания не открывает карточку случайно.
 const {
-  tableWrap: track,
+  tableWrap: rail,
   tableDragging: dragging,
   tableScrollable: scrollable,
   refreshScrollable,
@@ -30,34 +30,74 @@ const {
   onTablePointerUp,
   onTablePointerCancel,
   onTableClickCapture,
-  onTableDragStart
+  onTableDragStart,
 } = useAdminTableScroll({
-  containerSelector: '.up-next__track',
-  observeSelector: '.up-next__card'
-})
+  containerSelector: ".up-next__track",
+  observeSelector: ".up-next__card",
+});
 
-watch(items, () => refreshScrollable(), { flush: 'post' })
+/**
+ * Текущая карточка должна быть в середине видимой области: на узком экране
+ * лента прокручивается так, чтобы соседи были видны с обеих сторон.
+ * Ручную прокрутку не сбиваем — центрируем при открытии и смене окна.
+ */
+function centerCurrent() {
+  const scroller = rail.value?.querySelector(".up-next__track");
+  const card = scroller?.querySelector(".up-next__card--current");
+  if (!(scroller instanceof HTMLElement) || !(card instanceof HTMLElement))
+    return;
+
+  const max = scroller.scrollWidth - scroller.clientWidth;
+  if (max <= 0) {
+    scroller.scrollLeft = 0;
+    return;
+  }
+
+  const offset =
+    card.getBoundingClientRect().left -
+    scroller.getBoundingClientRect().left +
+    scroller.scrollLeft;
+  const target = offset - (scroller.clientWidth - card.offsetWidth) / 2;
+  scroller.scrollLeft = Math.max(0, Math.min(target, max));
+}
+
+onMounted(() => nextTick(centerCurrent));
+
+watch(
+  entries,
+  async () => {
+    await refreshScrollable();
+    centerCurrent();
+  },
+  { flush: "post" },
+);
 
 // Подпись под названием — тот же краткий вывод, что и на карточке каталога:
 // одна живая фраза полезнее строки «категория · год».
 function verdictLine(item) {
-  return item.verdict || item.genre || ''
+  return item.verdict || item.genre || "";
 }
 
 function cardLink(item) {
   return {
     name: props.catalog.routes.detail,
     params: { slug: item.slug },
-    query: linkContext.value
-  }
+    query: linkContext.value,
+  };
 }
 </script>
 
 <template>
-  <section v-if="items.length" class="up-next" aria-labelledby="up-next-title">
+  <section
+    v-if="entries.length"
+    class="up-next"
+    aria-labelledby="up-next-title"
+  >
     <header class="up-next__head">
       <div class="up-next__heading">
-        <h2 id="up-next-title" class="section-title">{{ catalog.labels.upNext.title }}</h2>
+        <h2 id="up-next-title" class="section-title">
+          {{ catalog.labels.upNext.title }}
+        </h2>
         <p class="up-next__sub muted">{{ subtitle }}</p>
       </div>
 
@@ -68,7 +108,7 @@ function cardLink(item) {
     </header>
 
     <div
-      ref="track"
+      ref="rail"
       class="up-next__rail"
       :class="{ 'is-dragging': dragging, 'is-scrollable': scrollable }"
       @pointerdown="onTablePointerDown"
@@ -84,40 +124,53 @@ function cardLink(item) {
         role="region"
         :aria-label="catalog.labels.upNext.aria"
       >
-        <RouterLink
-          v-for="item in items"
-          :key="item.id"
-          :to="cardLink(item)"
+        <component
+          :is="entry.isCurrent ? 'div' : RouterLink"
+          v-for="entry in entries"
+          :key="entry.item.id"
           class="up-next__card"
+          :class="{ 'up-next__card--current': entry.isCurrent }"
+          v-bind="
+            entry.isCurrent
+              ? { 'aria-current': 'page' }
+              : { to: cardLink(entry.item) }
+          "
         >
           <span class="up-next__cover">
             <img
-              v-if="item.coverUrl"
-              :src="imageSrc(item.coverUrl)"
-              :alt="item.title"
+              v-if="entry.item.coverUrl"
+              :src="imageSrc(entry.item.coverUrl)"
+              :alt="entry.item.title"
               loading="lazy"
               class="up-next__image"
             />
             <span v-else class="cover-fallback up-next__fallback">
-              {{ initialsFromTitle(item.title) }}
+              {{ initialsFromTitle(entry.item.title) }}
             </span>
 
-            <RatingBadge :rating="item.rating" size="sm" class="up-next__rating" />
+            <RatingBadge
+              :rating="entry.item.rating"
+              size="sm"
+              class="up-next__rating"
+            />
             <StatusBadge
               class="up-next__status"
-              :status="item.status"
+              :status="entry.item.status"
               :labels="catalog.statusLabels"
               :short-labels="catalog.statusShortLabels"
             />
           </span>
 
           <span class="up-next__body">
-            <span class="up-next__title">{{ item.title }}</span>
-            <span class="up-next__verdict muted" :title="verdictLine(item) || null">
-              {{ verdictLine(item) }}
+            <span class="up-next__title">{{ entry.item.title }}</span>
+            <span
+              class="up-next__verdict muted"
+              :title="verdictLine(entry.item) || null"
+            >
+              {{ verdictLine(entry.item) }}
             </span>
           </span>
-        </RouterLink>
+        </component>
       </div>
     </div>
   </section>
@@ -231,18 +284,28 @@ function cardLink(item) {
   border: 1px solid var(--app-border);
   border-radius: 12px;
   background: var(--app-surface-2);
-  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  transition:
+    transform 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
-.up-next__card:hover .up-next__cover,
-.up-next__card:focus-visible .up-next__cover {
+.up-next__card:not(.up-next__card--current):hover .up-next__cover,
+.up-next__card:not(.up-next__card--current):focus-visible .up-next__cover {
   transform: translateY(-2px);
   border-color: color-mix(in srgb, var(--app-accent) 45%, transparent);
-  box-shadow: 0 18px 34px -26px color-mix(in srgb, var(--app-accent) 80%, transparent);
+  box-shadow: 0 18px 34px -26px
+    color-mix(in srgb, var(--app-accent) 80%, transparent);
 }
 
 .up-next__card:focus-visible {
   outline: none;
+}
+
+/* Текущая запись — не ссылка: приглушена и не поднимается при наведении */
+.up-next__card--current {
+  cursor: default;
+  opacity: 0.4;
 }
 
 .up-next__image {

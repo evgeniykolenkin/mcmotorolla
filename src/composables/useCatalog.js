@@ -45,7 +45,7 @@ function createSorters(catalog) {
 /**
  * Сортировка произвольного списка тем же порядком, что и в каталоге.
  * Нужна страницам, которые строят подборку из своего пула записей
- * (например, лента «Дальше по подборке» на карточке).
+ * (например, лента «Рядом по подборке» на карточке).
  */
 export function sortCatalogItems(items, sortBy, catalog) {
   const sorters = createSorters(catalog)
