@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { RouterLink } from "vue-router";
+import { RouterLink, useRouter } from "vue-router";
 import RatingBadge from "./RatingBadge.vue";
 import StatusBadge from "./StatusBadge.vue";
 import { useAdminTableScroll } from "../composables/useAdminTableScroll";
@@ -18,6 +18,7 @@ const { entries, subtitle, linkContext, allLink } = useUpNext(
   () => props.current,
 );
 
+const router = useRouter();
 const track = ref(null);
 // Сколько копий краёв держать в разметке: ровно столько, чтобы во время
 // прокрутки за границу кольца в кадре уже стояли настоящие карточки.
@@ -54,11 +55,13 @@ const slides = computed(() => {
 
   if (!looping.value || !ring.length) return ring;
 
+  // Копии повторяют кольцо один в один, включая текущую запись: она остаётся
+  // приглушённой и некликабельной, в какой бы части кольца ни оказалась.
   const copies = (list, prefix) =>
     list.map((entry, index) => ({
       key: `${prefix}-${index}-${entry.item.id}`,
       item: entry.item,
-      isCurrent: false,
+      isCurrent: entry.isCurrent,
       copy: true,
     }));
 
@@ -187,7 +190,9 @@ function centerCard(card) {
 }
 
 function centerCurrent() {
-  centerCard(track.value?.querySelector(".up-next__card--current"));
+  centerCard(
+    track.value?.querySelector(".up-next__card--current:not([data-copy])"),
+  );
 }
 
 /** Запись, которая сейчас ближе всего к центру ленты (по ней держим место). */
@@ -326,6 +331,23 @@ function cardLink(item) {
     query: linkContext.value,
   };
 }
+
+/**
+ * Ссылкой остаётся только настоящая карточка кольца. Копии краёв — обычные
+ * блоки: скринридеры их не читают, фокус в них не попадает (Chrome ругался
+ * на aria-hidden у ссылки, внутри которой оставался фокус), а клик по копии
+ * обрабатывается программно — на ту же страницу она не уводит.
+ */
+function cardAttrs(entry) {
+  if (entry.copy) return { "aria-hidden": "true" };
+  if (entry.isCurrent) return { "aria-current": "page" };
+  return { to: cardLink(entry.item) };
+}
+
+function onCardClick(entry) {
+  if (!entry.copy || entry.isCurrent) return;
+  router.push(cardLink(entry.item));
+}
 </script>
 
 <template>
@@ -379,22 +401,15 @@ function cardLink(item) {
         @scroll.passive="onTrackScroll"
       >
         <component
-          :is="entry.isCurrent ? 'div' : RouterLink"
+          :is="entry.copy || entry.isCurrent ? 'div' : RouterLink"
           v-for="entry in slides"
           :key="entry.key"
           class="up-next__card"
           :class="{ 'up-next__card--current': entry.isCurrent }"
           :data-copy="entry.copy ? '' : null"
           :data-ring-id="entry.item.id"
-          v-bind="
-            entry.isCurrent
-              ? { 'aria-current': 'page' }
-              : {
-                  to: cardLink(entry.item),
-                  tabindex: entry.copy ? -1 : null,
-                  'aria-hidden': entry.copy ? 'true' : null,
-                }
-          "
+          v-bind="cardAttrs(entry)"
+          @click="onCardClick(entry)"
         >
           <span class="up-next__cover">
             <img
@@ -637,6 +652,11 @@ function cardLink(item) {
 .up-next__card--current {
   cursor: default;
   opacity: 0.4;
+}
+
+/* Копия края тоже не ссылка, но клик по ней открывает свою запись */
+.up-next__card[data-copy]:not(.up-next__card--current) {
+  cursor: pointer;
 }
 
 .up-next__image {
