@@ -43,7 +43,37 @@
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=86400" }
       ]
+    },
+    {
+      "source": "/og.png",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400" }
+      ]
     }
   ],
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [
+    {
+      "source": "/games/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(TelegramBot|Twitterbot|Discordbot|facebookexternalhit|WhatsApp|Slackbot|LinkedInBot|vkShare|SkypeUriPreview|Pinterest|redditbot|Mastodon|Embedly|Iframely).*"
+        }
+      ],
+      "destination": "/api/og?kind=game&slug=:slug"
+    },
+    {
+      "source": "/movies/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(TelegramBot|Twitterbot|Discordbot|facebookexternalhit|WhatsApp|Slackbot|LinkedInBot|vkShare|SkypeUriPreview|Pinterest|redditbot|Mastodon|Embedly|Iframely).*"
+        }
+      ],
+      "destination": "/api/og?kind=movie&slug=:slug"
+    },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
 }

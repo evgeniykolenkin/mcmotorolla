@@ -4,6 +4,7 @@ import { getSteamGame, searchSteamGames, SteamError } from './api/_steamClient.j
 import { getTmdbMovie, searchTmdbMovies, TmdbError } from './api/_tmdbClient.js'
 import { fetchProxiedImage, ImageProxyError } from './api/_imageProxy.js'
 import { KinopoiskError, lookupKinopoiskId } from './api/_kinopoiskClient.js'
+import { fetchOgCard, parseOgParams, renderOgHtml, requestOrigin } from './api/_ogMeta.js'
 
 /**
  * Некоторые CDN и API недоступны из локальной сети (в РФ рвётся соединение
@@ -291,12 +292,65 @@ function kinopoiskDevApi(env) {
   }
 }
 
+/**
+ * В `npm run dev` /api/og обслуживает этот middleware — та же логика, что у
+ * Vercel-функции: HTML с `og:*-тегами` карточки. На проде этот путь получают
+ * только краулеры мессенджеров (rewrite по user-agent), локально его удобно
+ * открывать в браузере.
+ */
+function ogDevApi(env) {
+  return {
+    name: 'og-dev-api',
+    configureServer(server) {
+      server.middlewares.use(async (request, response, next) => {
+        const requestUrl = request.url ?? ''
+        const path = requestUrl.split('?')[0]
+        if (path !== '/api/og') {
+          next()
+          return
+        }
+
+        const url = new URL(requestUrl, 'http://localhost')
+        const params = parseOgParams(
+          url.searchParams.get('kind'),
+          url.searchParams.get('slug')
+        )
+
+        const sendHtml = (status, html) => {
+          response.statusCode = status
+          response.setHeader('Content-Type', 'text/html; charset=utf-8')
+          // В dev не кешируем: иначе правки карточки не видно без хард-релоада.
+          response.setHeader('Cache-Control', 'no-store')
+          response.end(html)
+        }
+
+        if (!params) {
+          sendHtml(400, 'Некорректная ссылка на карточку')
+          return
+        }
+
+        const card = await fetchOgCard(params.kind, params.slug, { env })
+        const html = renderOgHtml({ card, ...params, origin: requestOrigin(request) })
+        sendHtml(card ? 200 : 404, html)
+      })
+    }
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
 
   return {
-    plugins: [vue(), steamDevApi(), tmdbDevApi(env), imageDevApi(env), kinopoiskDevApi(env)],
+    plugins: [
+      vue(),
+      steamDevApi(),
+      tmdbDevApi(env),
+      imageDevApi(env),
+      kinopoiskDevApi(env),
+      ogDevApi(env)
+    ],
+
     build: {
       rollupOptions: {
         output: {

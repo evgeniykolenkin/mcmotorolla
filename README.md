@@ -676,7 +676,8 @@ api/               _steamClient.js + steam.js — /api/steam;
                   _tmdbClient.js + tmdb.js — /api/tmdb (ключ только на сервере);
                   _imageProxy.js + image.js — /api/image (прокси картинок с CDN);
                   _kinopoiskClient.js + kinopoisk.js — /api/kinopoisk (id Кинопоиска
-                  по TMDB id через Wikidata, без ключей)
+                  по TMDB id через Wikidata, без ключей);
+                  _ogMeta.js + og.js — /api/og (og:*-теги для превью ссылок)
 .github/workflows/ supabase-keepalive.yml — ежедневный пинг, чтобы free-проект не засыпал
 supabase/          0001_games.sql — таблица games, RLS-политики, триггер updated_at;
                    0002_game_meta.sql — колонки release_year и steam_app_id;
@@ -842,6 +843,38 @@ middleware повторит запрос через прод (то же рабо
 автозаполнение жило локально). Фолбэк требует, чтобы прод уже был задеплоен
 с `api/image.js`.
 
+## Превью ссылок (OG)
+
+Сайт — SPA, поэтому краулеры мессенджеров (Telegram, Discord, WhatsApp, Slack…)
+не исполняют JavaScript и видят только `<head>` из `index.html`. Чтобы ссылка
+разворачивалась в карточку с картинкой, сделано три вещи:
+
+- **Общая карточка сайта** — `public/og.png` (1200×630) и теги `og:image`,
+  `og:image:width/height/alt`, `twitter:image` в `index.html`. Картинка
+  статическая: если меняется аватарка в `/admin`, `og.png` перегенерируется
+  вручную. Кеш — сутки (`vercel.json`), иначе замену долго не видно.
+- **Своё превью у записи** — `GET /api/og?kind=game|movie&slug=…`
+  (`api/og.js` + `api/_ogMeta.js`). Функция берёт карточку из Supabase
+  анонимным ключом (RLS отдаёт только `published`), собирает заголовок
+  «CloverPit — 7/10 · mcmotorolla», описание из отзыва (`verdict`) и `og:image`
+  с обложкой. Обложки внешних CDN идут через `/api/image`, чтобы не зависеть
+  от доступности чужого CDN. Не найденная или снятая с публикации запись
+  отвечает `404` с общей картинкой сайта.
+- **Развилка «бот или человек»** — в `vercel.json` два rewrite с условием
+  `has: user-agent`: краулеры получают `/api/og`, все остальные — обычный
+  `/index.html`. Поисковых ботов (Google, Яндекс) в списке нет: пусть они
+  рендерят SPA, а не тонкую HTML-обёртку. Ответ функции помечен
+  `X-Robots-Tag: noindex, follow`.
+
+В `npm run dev` `/api/og` обслуживает middleware `ogDevApi` из `vite.config.js`,
+поэтому мета-теги видно локально:
+<http://localhost:5173/api/og?kind=game&slug=cloverpit>.
+
+Telegram кеширует превью ссылки и сам его не обновляет: после правки карточки
+или замены `og.png` отправьте ссылку в [@WebpageBot](https://t.me/WebpageBot)
+(или поделитесь адресом с `?v=2`). Фильмы мета-теги отдают, но человек
+с `/movies/…` всё равно уезжает на `/games` — страница фильмов пока закрыта.
+
 ## Репозиторий и автодеплой
 
 Репозиторий: <https://github.com/evgeniykolenkin/mcmotorolla> (public). Прод-ветка — `main`.
@@ -1006,6 +1039,10 @@ Free-проект Supabase засыпает после ~7 дней без зап
     ширины окна лента сохраняет запись, которая была в центре.
 26. Осталось из идей: загрузка обложек игр в Supabase Storage, смена пароля из `/admin`,
     возврат фильтра платформ на главную.
+27. Превью ссылок — готово: `public/og.png` (1200×630) и `og:image` в `index.html`
+    для общей карточки сайта, а у каждой записи своё превью через `/api/og`
+    (`api/og.js` + `api/_ogMeta.js`). Vercel отдаёт его только краулерам
+    мессенджеров — по rewrite с условием `user-agent`, люди получают обычный SPA.
 
 
 ## Лицензия
