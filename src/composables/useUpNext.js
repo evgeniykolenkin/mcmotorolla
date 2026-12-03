@@ -1,14 +1,14 @@
 import { computed, unref } from 'vue'
 import { sortCatalogItems, useCatalog } from './useCatalog'
 import { catalogContextQuery } from '../utils/catalogContext'
-import { selectUpNextWindow } from '../utils/upNext'
+import { buildUpNextRing } from '../utils/upNext'
 
 /**
  * Подборка «Рядом по подборке» для страницы карточки.
  *
  * Соседи берутся из того же упорядоченного списка, что видит пользователь
- * в каталоге: сортировка и поиск уже применены, поэтому в середине окна —
- * текущая запись, а вокруг неё соседи по порядку, а не только «следующие».
+ * в каталоге: сортировка и поиск уже применены, поэтому лента начинается
+ * с текущей записи и замыкается по кругу — соседи есть и до, и после неё.
  *
  * Если текущая запись не попала в результаты поиска, поиск для подборки
  * отключаем — иначе «соседи по поиску» превратились бы в пустоту.
@@ -40,14 +40,14 @@ export function useUpNext(catalog, current) {
     return matched.value ?? sortCatalogItems(publishedItems.value, sortBy.value, catalog)
   })
 
-  // Окно подборки: текущая запись в середине, по два соседа слева и справа.
+  // Кольцо подборки: текущая запись и все остальные по порядку, по кругу.
   const entries = computed(() => {
     const value = item.value
     const list = pool.value
     if (!value || !list.length) return []
 
     // Текущая запись — в пуле не всегда: при «кривой» ссылке поиск её отрезал.
-    return selectUpNextWindow(list, value.id)
+    return buildUpNextRing(list, value.id)
   })
 
   const sortLabel = computed(() => catalog.sort?.[sortBy.value] ?? '')

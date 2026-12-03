@@ -13,7 +13,7 @@ import EmptyState from '../components/EmptyState.vue'
 import { getCatalog } from '../config/catalogs'
 import { useCatalog } from '../composables/useCatalog'
 import { useAuth } from '../composables/useAuth'
-import { applyCatalogContext, catalogContextQuery } from '../utils/catalogContext'
+import { applyCatalogContext } from '../utils/catalogContext'
 import { commentsAvailable } from '../services/commentsRepository'
 
 // Форма нужна только владельцу и только по кнопке — грузим отдельным чанком,
@@ -39,9 +39,7 @@ const {
   remove,
   publish,
   unpublish,
-  publishingId,
-  search,
-  sortBy
+  publishingId
 } = useCatalog(catalog)
 const { isOwner } = useAuth()
 
@@ -72,9 +70,8 @@ watch(
   { immediate: true }
 )
 
-// Vue Router хранит предыдущий адрес в history.state.back. Кнопке «Назад» он уже
-// не нужен (она всегда ведёт в список раздела), а вот возврату после удаления —
-// да: из панели админа уходим в панель, из остальных мест — к списку.
+// Vue Router хранит предыдущий адрес в history.state.back, поэтому страница
+// помнит, откуда пришли: из панели админа вернёмся в панель, с каталога — к списку.
 function previousPath() {
   return String(router.options.history.state.back ?? '')
 }
@@ -85,31 +82,16 @@ function backRoute() {
     : { name: catalog.routes.list }
 }
 
-// «Назад» ведёт в список раздела, а не «куда пришёл»: карточку открывают из
-// панели админа, по прямой ссылке или из ленты «Рядом по подборке», и возврат
-// по истории уводил с сайта или в чужие разделы. Поиск и сортировку передаём
-// в адрес — список откроется таким же, каким его видел посетитель.
-//
-// Если предыдущая страница и есть список этого же раздела, обычный back лучше:
-// сохраняется прокрутка и не появляется дубликат записи в истории. В остальных
-// случаях replace — карточка не остаётся «предыдущей», иначе браузерная
-// «назад» возвращала бы в неё снова.
+// «Назад» возвращает туда, откуда открыли карточку: в панель админа, к списку
+// каталога или к предыдущей карточке ленты. Если истории нет (прямая ссылка,
+// закладка), ведём в список раздела — уводить на чужой сайт нельзя.
 function goBack() {
-  const listRoute = router.resolve({ name: catalog.routes.list })
-  const previous = previousPath()
-  const cameFromList =
-    previous.startsWith('/') &&
-    new URL(previous, window.location.origin).pathname === listRoute.path
-
-  if (cameFromList) {
+  if (previousPath().startsWith('/')) {
     router.back()
     return
   }
 
-  router.replace({
-    name: catalog.routes.list,
-    query: catalogContextQuery({ search: search.value, sortBy: sortBy.value })
-  })
+  router.push({ name: catalog.routes.list })
 }
 
 function openEdit() {

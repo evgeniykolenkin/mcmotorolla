@@ -19,7 +19,11 @@ const DRAG_THRESHOLD_PX = 5
 
 export function useAdminTableScroll({
   containerSelector = '.p-datatable-table-container',
-  observeSelector = '.p-datatable-table'
+  observeSelector = '.p-datatable-table',
+  // Колбэк для замкнутых лент: после присвоения scrollLeft возвращает сдвиг,
+  // на который контейнер сам себя поправил (перенос через границу кольца).
+  // Без этой поправки база перетаскивания разъедется и лента «дёрнется».
+  onScrollAdjust = null
 } = {}) {
   const tableWrap = ref(null)
   const tableScrollable = ref(false)
@@ -149,6 +153,11 @@ export function useAdminTableScroll({
       maxScrollLeft,
       Math.max(0, dragStartScrollLeft - dx)
     )
+
+    if (onScrollAdjust) {
+      const adjust = onScrollAdjust(dragContainer)
+      if (adjust) dragStartScrollLeft += adjust
+    }
   }
 
   function onTablePointerUp(event) {

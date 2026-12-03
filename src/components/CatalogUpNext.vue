@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, onMounted, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
 import RatingBadge from "./RatingBadge.vue";
 import StatusBadge from "./StatusBadge.vue";
@@ -18,8 +18,59 @@ const { entries, subtitle, linkContext, allLink } = useUpNext(
   () => props.current,
 );
 
+const track = ref(null);
+// Сколько копий краёв держать в разметке: ровно столько, чтобы во время
+// прокрутки за границу кольца в кадре уже стояли настоящие карточки.
+const edgeCount = ref(1);
+// Кольцо длиннее окна — только тогда есть что зацикливать.
+const looping = ref(false);
+// Шаг одной карточки (ширина + gap), сдвиг стрелок по центру обложки.
+const cardStep = ref(0);
+const navOffset = ref(0);
+// Метрики кольца читает нормализация прокрутки, поэтому scroll-обработчик
+// остаётся арифметикой: без getBoundingClientRect на каждый кадр.
+const ringStart = ref(0);
+const ringWidth = ref(0);
+const viewport = ref(0);
+// Запись, которая была в центре ленты до изменения ширины. Считаем её заранее:
+// в момент ресайза layout уже новый, а scrollLeft ещё старый, и по DOM центр
+// определяется неверно.
+let anchorId = null;
+let anchorTimer = 0;
+
+/**
+ * Слайды трека: копии последних карточек, само кольцо и копии первых.
+ * Без копий у краёв кольца была бы пустота; с ними прокрутка уходит в копии,
+ * а позиция в этот момент незаметно переносится на круг. Копии не попадают
+ * в клавиатурный обход и не считаются текущей записью.
+ */
+const slides = computed(() => {
+  const ring = entries.value.map((entry) => ({
+    key: `ring-${entry.item.id}`,
+    item: entry.item,
+    isCurrent: entry.isCurrent,
+    copy: false,
+  }));
+
+  if (!looping.value || !ring.length) return ring;
+
+  const copies = (list, prefix) =>
+    list.map((entry, index) => ({
+      key: `${prefix}-${index}-${entry.item.id}`,
+      item: entry.item,
+      isCurrent: false,
+      copy: true,
+    }));
+
+  const tail = copies(entries.value.slice(-edgeCount.value), "tail");
+  const head = copies(entries.value.slice(0, edgeCount.value), "head");
+
+  return [...tail, ...ring, ...head];
+});
+
 // Та же механика, что у эмодзи-пикера: лента тянется мышью, а клик после
-// перетаскивания не открывает карточку случайно.
+// перетаскивания не открывает карточку случайно. onScrollAdjust держит базу
+// перетаскивания в актуальном состоянии, когда позиция переносится на круг.
 const {
   tableWrap: rail,
   tableDragging: dragging,
@@ -34,16 +85,88 @@ const {
 } = useAdminTableScroll({
   containerSelector: ".up-next__track",
   observeSelector: ".up-next__card",
+  onScrollAdjust: normalize,
 });
 
 /**
- * Текущая карточка должна быть в середине видимой области: на узком экране
- * лента прокручивается так, чтобы соседи были видны с обеих сторон.
- * Ручную прокрутку не сбиваем — центрируем при открытии и смене окна.
+ * Видимая область ушла в копии — переносим её на круг в ту же визуальную
+ * точку: карточки в кадре не меняются, поэтому переход незаметен. Возвращает
+ * сдвиг, чтобы перетаскивание мышью не сбилось.
  */
-function centerCurrent() {
-  const scroller = rail.value?.querySelector(".up-next__track");
-  const card = scroller?.querySelector(".up-next__card--current");
+function normalize(scroller) {
+  if (!(scroller instanceof HTMLElement) || !looping.value) return 0;
+  if (!ringWidth.value || !viewport.value) return 0;
+
+  const left = scroller.scrollLeft;
+  const start = ringStart.value;
+  const width = ringWidth.value;
+
+  if (left + viewport.value <= start) {
+    scroller.scrollLeft = left + width;
+    return width;
+  }
+
+  if (left >= start + width) {
+    scroller.scrollLeft = left - width;
+    return -width;
+  }
+
+  return 0;
+}
+
+function onTrackScroll() {
+  normalize(track.value);
+
+  // Запоминаем запись в центре, чтобы при ресайзе вернуть её на место.
+  // Вычисляем с задержкой: во время прокрутки getBoundingClientRect по всем
+  // карточкам на каждый кадр ни к чему.
+  clearTimeout(anchorTimer);
+  anchorTimer = setTimeout(() => {
+    anchorId = centeredRingId();
+  }, 120);
+}
+
+/**
+ * Снимаем мерки кольца по настоящим карточкам: начало, ширина, шаг.
+ * Копии в расчёт не идут — иначе кольцо «размножится» само в себя.
+ */
+function measure() {
+  const scroller = track.value;
+  if (!(scroller instanceof HTMLElement)) return;
+
+  const cards = [
+    ...scroller.querySelectorAll(".up-next__card:not([data-copy])"),
+  ];
+  if (!cards.length) return;
+
+  const first = cards[0];
+  const last = cards[cards.length - 1];
+  const cardWidth = first.offsetWidth || 1;
+  const nextLeft =
+    cards.length > 1 ? cards[1].offsetLeft : first.offsetLeft + cardWidth;
+  const step = Math.max(cardWidth, nextLeft - first.offsetLeft);
+  const gap = Math.max(0, step - cardWidth);
+
+  viewport.value = scroller.clientWidth;
+  cardStep.value = step;
+  // Стрелки стоят по центру обложки: 4px отступа трека и половина обложки 3:4.
+  navOffset.value = 4 + (cardWidth * 4) / 3 / 2;
+  ringStart.value = first.offsetLeft;
+  ringWidth.value = last.offsetLeft + last.offsetWidth + gap - first.offsetLeft;
+  looping.value = ringWidth.value > viewport.value + 1;
+
+  if (looping.value) {
+    const visible = Math.ceil(viewport.value / step) + 1;
+    edgeCount.value = Math.min(entries.value.length, visible);
+  }
+}
+
+/**
+ * Текущая карточка — по центру видимой области. Прокрутка свободная, без
+ * привязки к карточкам: снап дёргал бы ленту после отпускания мыши и колеса.
+ */
+function centerCard(card) {
+  const scroller = track.value;
   if (!(scroller instanceof HTMLElement) || !(card instanceof HTMLElement))
     return;
 
@@ -58,17 +181,135 @@ function centerCurrent() {
     scroller.getBoundingClientRect().left +
     scroller.scrollLeft;
   const target = offset - (scroller.clientWidth - card.offsetWidth) / 2;
+
   scroller.scrollLeft = Math.max(0, Math.min(target, max));
+  anchorId = card.dataset.ringId ?? anchorId;
 }
 
-onMounted(() => nextTick(centerCurrent));
+function centerCurrent() {
+  centerCard(track.value?.querySelector(".up-next__card--current"));
+}
 
+/** Запись, которая сейчас ближе всего к центру ленты (по ней держим место). */
+function centeredRingId() {
+  const scroller = track.value;
+  if (!(scroller instanceof HTMLElement)) return null;
+
+  const rect = scroller.getBoundingClientRect();
+  const center = rect.left + rect.width / 2;
+  let best = null;
+
+  for (const card of scroller.querySelectorAll(".up-next__card")) {
+    const cardRect = card.getBoundingClientRect();
+    const delta = Math.abs((cardRect.left + cardRect.right) / 2 - center);
+    if (!best || delta < best.delta) {
+      best = { id: card.dataset.ringId, delta };
+    }
+  }
+
+  return best?.id ?? null;
+}
+
+/**
+ * При смене ширины (поворот телефона, появление скроллбара) возвращаем ту же
+ * запись в центр — иначе лента «уезжает» на произвольное место кольца.
+ */
+function centerById(id) {
+  const scroller = track.value;
+  if (!(scroller instanceof HTMLElement) || !id) return false;
+
+  const card = [
+    ...scroller.querySelectorAll(".up-next__card:not([data-copy])"),
+  ].find((element) => element.dataset.ringId === id);
+
+  if (!card) return false;
+  centerCard(card);
+  return true;
+}
+
+function prefersReducedMotion() {
+  return (
+    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false
+  );
+}
+
+/**
+ * Стрелки листают на одну карточку. У самой границы кольца позицию сначала
+ * переносим на круг: иначе нормализация оборвала бы плавную прокрутку.
+ */
+function nudge(direction) {
+  const scroller = track.value;
+  if (!(scroller instanceof HTMLElement) || !cardStep.value) return;
+
+  const step = cardStep.value;
+
+  if (looping.value) {
+    const left = scroller.scrollLeft;
+    if (
+      direction > 0 &&
+      left + step + viewport.value > ringStart.value + ringWidth.value
+    ) {
+      scroller.scrollLeft = left - ringWidth.value;
+    } else if (direction < 0 && left - step < 0) {
+      scroller.scrollLeft = left + ringWidth.value;
+    }
+  }
+
+  scroller.scrollBy({
+    left: direction * step,
+    behavior: prefersReducedMotion() ? "auto" : "smooth",
+  });
+}
+
+async function sync({ center = false } = {}) {
+  await nextTick();
+
+  // Якорь запоминается при прокрутке и центрировании: в момент ресайза DOM
+  // уже с новыми размерами, а scrollLeft — ещё со старыми, и «центр» по нему
+  // определить нельзя.
+  const anchor = center ? null : anchorId;
+  // Пока кольцо помещалось целиком, «места» у ленты не было — центрируем
+  // текущую, как при открытии, а не соседа, случайно оказавшегося в центре.
+  const wasLooping = looping.value;
+  const previousCopies = edgeCount.value;
+  measure();
+
+  // Копии пересобрались — начало кольца сдвинулось, мерки нужны заново.
+  if (edgeCount.value !== previousCopies) {
+    await nextTick();
+    measure();
+  }
+
+  if (center || !wasLooping) centerCurrent();
+  else if (!centerById(anchor)) centerCurrent();
+
+  await refreshScrollable();
+}
+
+let resizeObserver = null;
+
+onMounted(async () => {
+  await sync({ center: true });
+
+  if (typeof ResizeObserver === "undefined" || !track.value) return;
+
+  resizeObserver = new ResizeObserver(() => sync());
+  resizeObserver.observe(track.value);
+  // Ширина карточек зависит от ширины ленты, а она — от колонки страницы.
+  if (rail.value) resizeObserver.observe(rail.value);
+});
+
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+  clearTimeout(anchorTimer);
+});
+
+// Кольцо пересобирается при смене записи или загрузке каталога — текущую
+// снова ставим в центр, как и при открытии страницы.
 watch(
   entries,
-  async () => {
-    await refreshScrollable();
-    centerCurrent();
-  },
+  () => sync({ center: true }),
   { flush: "post" },
 );
 
@@ -118,22 +359,41 @@ function cardLink(item) {
       @dragstart="onTableDragStart"
       @click.capture="onTableClickCapture"
     >
+      <button
+        v-if="looping"
+        type="button"
+        class="up-next__nav up-next__nav--prev"
+        :style="{ top: navOffset + 'px' }"
+        :aria-label="catalog.labels.upNext.prev"
+        @click="nudge(-1)"
+      >
+        <i class="pi pi-chevron-left" aria-hidden="true" />
+      </button>
+
       <div
+        ref="track"
         class="up-next__track"
         tabindex="0"
         role="region"
         :aria-label="catalog.labels.upNext.aria"
+        @scroll.passive="onTrackScroll"
       >
         <component
           :is="entry.isCurrent ? 'div' : RouterLink"
-          v-for="entry in entries"
-          :key="entry.item.id"
+          v-for="entry in slides"
+          :key="entry.key"
           class="up-next__card"
           :class="{ 'up-next__card--current': entry.isCurrent }"
+          :data-copy="entry.copy ? '' : null"
+          :data-ring-id="entry.item.id"
           v-bind="
             entry.isCurrent
               ? { 'aria-current': 'page' }
-              : { to: cardLink(entry.item) }
+              : {
+                  to: cardLink(entry.item),
+                  tabindex: entry.copy ? -1 : null,
+                  'aria-hidden': entry.copy ? 'true' : null,
+                }
           "
         >
           <span class="up-next__cover">
@@ -172,6 +432,17 @@ function cardLink(item) {
           </span>
         </component>
       </div>
+
+      <button
+        v-if="looping"
+        type="button"
+        class="up-next__nav up-next__nav--next"
+        :style="{ top: navOffset + 'px' }"
+        :aria-label="catalog.labels.upNext.next"
+        @click="nudge(1)"
+      >
+        <i class="pi pi-chevron-right" aria-hidden="true" />
+      </button>
     </div>
   </section>
 </template>
@@ -226,7 +497,65 @@ function cardLink(item) {
 }
 
 .up-next__rail {
+  position: relative;
   min-width: 0;
+}
+
+/* Кнопки листают по одной карточке: стоят по краям поверх ленты, по центру
+   обложки (top приходит из мерок, чтобы не зависеть от высоты подписей). */
+.up-next__nav {
+  position: absolute;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--app-surface) 78%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--app-text);
+  cursor: pointer;
+  transform: translateY(-50%);
+  opacity: 0.82;
+  transition:
+    opacity 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.up-next__nav:hover,
+.up-next__nav:focus-visible {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--app-accent) 55%, transparent);
+  color: var(--app-accent);
+}
+
+.up-next__nav:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--app-accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+.up-next__nav i {
+  font-size: 0.78rem;
+  line-height: 1;
+}
+
+.up-next__nav--prev {
+  left: 0;
+}
+
+.up-next__nav--next {
+  right: 0;
+}
+
+/* На тач-экранах нет hover — кнопки не должны «мигать» прозрачностью */
+@media (hover: none) {
+  .up-next__nav {
+    opacity: 1;
+  }
 }
 
 /* Курсор-«рука» только когда лента действительно листается */
@@ -241,6 +570,8 @@ function cardLink(item) {
 .up-next__track {
   display: flex;
   gap: 12px;
+  /* offsetParent карточек — сам трек: мерки кольца не зависят от прокрутки */
+  position: relative;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
