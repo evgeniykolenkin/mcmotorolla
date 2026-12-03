@@ -126,6 +126,7 @@ function createStore(catalog) {
     const completed = published.filter(
       (item) => (item.status || 'completed') === 'completed'
     ).length
+    const dropped = published.filter((item) => item.status === 'dropped').length
     const duration = published.reduce(
       (sum, item) => sum + (Number(item.duration) || 0),
       0
@@ -137,6 +138,7 @@ function createStore(catalog) {
     return {
       count,
       completed,
+      dropped,
       duration: Math.round(duration * 10) / 10,
       average: count ? average.toFixed(1).replace('.', ',') : '—'
     }

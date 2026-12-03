@@ -22,7 +22,7 @@ const catalog = getCatalog(props.catalogKey)
       <CatalogHero :catalog="catalog" force-skeleton />
 
       <div class="stats" aria-hidden="true">
-        <div v-for="index in 3" :key="index" class="stat surface">
+        <div v-for="index in 4" :key="index" class="stat surface">
           <Skeleton class="stat__icon" />
           <div class="stat__body">
             <Skeleton class="stat__value" />
@@ -51,7 +51,7 @@ const catalog = getCatalog(props.catalogKey)
 /* Метрики совпадают с CatalogStats.vue */
 .stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
 }
 
@@ -113,6 +113,12 @@ const catalog = getCatalog(props.catalogKey)
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+@media (max-width: 820px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 640px) {

@@ -15,6 +15,11 @@ const items = computed(() => [
     value: stats.value.completed
   },
   {
+    icon: 'pi pi-times-circle',
+    label: props.catalog.stats.dropped,
+    value: stats.value.dropped
+  },
+  {
     icon: 'pi pi-star-fill',
     label: props.catalog.stats.average,
     value: stats.value.average,
@@ -46,7 +51,7 @@ const items = computed(() => [
 <style scoped>
 .stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
 }
 
@@ -85,6 +90,12 @@ const items = computed(() => [
 
 .stat__label {
   font-size: 0.82rem;
+}
+
+@media (max-width: 820px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 640px) {

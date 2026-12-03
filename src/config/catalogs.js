@@ -149,7 +149,8 @@ const games = {
     status: 'По статусу прохождения'
   },
   stats: {
-    completed: 'Пройдено игр',
+    completed: 'Пройдено',
+    dropped: 'Брошено',
     average: 'Средняя оценка'
   },
   form: {
@@ -282,7 +283,7 @@ const movies = {
     placeholder: '—',
     format: formatMinutes,
     input: { min: 1, max: 999, maxFractionDigits: 0 },
-    statLabel: 'Часов в фильмах',
+    statLabel: 'Часов просмотра',
     statValue: formatHoursFromMinutes,
     statSuffix: ''
   },
@@ -297,7 +298,8 @@ const movies = {
     status: 'По статусу просмотра'
   },
   stats: {
-    completed: 'Просмотрено фильмов',
+    completed: 'Просмотрено',
+    dropped: 'Брошено',
     average: 'Средняя оценка'
   },
 
