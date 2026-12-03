@@ -20,6 +20,9 @@ const emit = defineEmits(['reply', 'delete', 'react'])
 
 const displayName = computed(() => String(props.comment.authorName ?? '').trim() || 'Аноним')
 const isAnonymous = computed(() => /^Аноним(?: #|$)/i.test(displayName.value))
+// Бейдж «автор» приходит из БД (comments.is_owner): его ставит триггер по
+// сессии владельца, поэтому одинаковый ник гостя его не получит.
+const isAuthor = computed(() => props.comment.isOwner === true)
 const initials = computed(() => {
   const words = displayName.value.split(/\s+/).filter(Boolean)
   return (
@@ -75,7 +78,10 @@ function remove() {
     <div class="comment__main">
       <div class="comment__head">
         <span class="comment__author">{{ displayName }}</span>
-        <span v-if="isAnonymous" class="comment__tag muted">гость</span>
+        <span v-if="isAuthor" class="comment__tag comment__tag--owner" title="Комментарий владельца сайта">
+          автор
+        </span>
+        <span v-else-if="isAnonymous" class="comment__tag muted">гость</span>
         <span class="comment__dot muted" aria-hidden="true">·</span>
         <time class="comment__time muted" :datetime="comment.createdAt" :title="exactTime">
           {{ timeLabel }}
@@ -213,6 +219,15 @@ function remove() {
   border-radius: 999px;
   font-size: 0.66rem;
   line-height: 1.6;
+}
+
+/* Бейдж владельца: заметнее гостевого, но без крика */
+.comment__tag--owner {
+  border-color: var(--app-accent);
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .comment__dot,

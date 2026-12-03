@@ -7,6 +7,7 @@ import Textarea from 'primevue/textarea'
 import AvatarPicker from './AvatarPicker.vue'
 import EmojiPicker from './EmojiPicker.vue'
 import { COMMENT_BODY_MAX } from '../config/comments'
+import { useAuth } from '../composables/useAuth'
 import { useGuestIdentity } from '../composables/useGuestIdentity'
 import { countTextLength } from '../utils/text'
 
@@ -19,12 +20,20 @@ const props = defineProps({
 const emit = defineEmits(['submit', 'cancel', 'typing'])
 
 const { authorName, avatarId } = useGuestIdentity()
+const { isOwner } = useAuth()
 const body = ref('')
 const localError = ref('')
 const bodyRef = ref(null)
 const emojiPicker = ref(null)
 
 const isReply = computed(() => Boolean(props.replyToName))
+// Бейдж «автор» ставит сервер по сессии владельца; предупреждаем заранее,
+// чтобы ник не выглядел единственным способом «подписаться».
+const identityHint = computed(() =>
+  isOwner.value
+    ? 'Вы вошли как владелец — у комментария появится бейдж «автор»'
+    : 'Ник необязателен — можно анонимно'
+)
 // Длина в символах Unicode: так же считает char_length() в Postgres.
 const bodyLength = computed(() => countTextLength(body.value))
 const isOverLimit = computed(() => bodyLength.value > COMMENT_BODY_MAX)
@@ -131,7 +140,7 @@ defineExpose({ resetBody })
         class="comment-form__name"
         fluid
       />
-      <span class="comment-form__hint muted">Ник необязателен — можно анонимно</span>
+      <span class="comment-form__hint muted">{{ identityHint }}</span>
     </div>
 
     <Textarea

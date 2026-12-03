@@ -10,12 +10,14 @@ const TARGET_COLUMNS = {
 }
 
 // guest_id намеренно не запрашиваем: он нужен только базе для подписи и лимитов.
+// is_owner ставит триггер в БД по JWT владельца: по имени автора отличить
+// админа от гостя нельзя, гость может выбрать тот же ник.
 // Для игр используем набор колонок без movie_id: код продолжает работать,
 // даже если 0007_comments_targets.sql ещё не применена.
 const GAME_COMMENT_COLUMNS =
-  'id, game_id, parent_id, author_name, avatar_id, body, created_at, updated_at'
+  'id, game_id, parent_id, author_name, avatar_id, is_owner, body, created_at, updated_at'
 const MOVIE_COMMENT_COLUMNS =
-  'id, game_id, movie_id, parent_id, author_name, avatar_id, body, created_at, updated_at'
+  'id, game_id, movie_id, parent_id, author_name, avatar_id, is_owner, body, created_at, updated_at'
 
 function commentColumns(targetType) {
   return targetType === 'movie' ? MOVIE_COMMENT_COLUMNS : GAME_COMMENT_COLUMNS
@@ -52,6 +54,7 @@ function rowToComment(row) {
     parentId: row.parent_id,
     authorName: row.author_name,
     avatarId: row.avatar_id ?? '',
+    isOwner: row.is_owner === true,
     body: row.body,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -76,6 +79,12 @@ function toError(error) {
   }
   if (/comments_avatar_id_format/i.test(message)) {
     return new Error('Неизвестная аватарка — выберите из набора')
+  }
+  // is_owner тоже проверяем до общего «column ... does not exist».
+  if (/is_owner/i.test(message) && /(does not exist|schema cache|unknown)/i.test(message)) {
+    return new Error(
+      'В Supabase не выполнена миграция бейджа автора — запустите supabase/0016_comments_author_badge.sql'
+    )
   }
   if (/movie_id/i.test(message)) {
     return new Error(
