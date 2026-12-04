@@ -323,16 +323,24 @@ function openCreate() {
 }
 
 .view-toggle {
+  display: inline-flex;
   flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
   padding: 2px;
   border: 1px solid var(--app-border);
   border-radius: 11px;
   background: var(--app-surface-2);
+  line-height: 1;
 }
 
 .view-toggle :deep(.p-togglebutton),
 .view-toggle :deep(.p-togglebutton:first-child),
 .view-toggle :deep(.p-togglebutton:last-child) {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
   width: 32px;
   height: 30px;
   padding: 0;
@@ -341,11 +349,18 @@ function openCreate() {
   background: transparent;
   color: var(--app-text-muted);
   box-shadow: none;
+  line-height: 1;
 }
 
 .view-toggle :deep(.p-togglebutton-content) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
   padding: 0;
   gap: 0;
+  line-height: 1;
 }
 
 .view-toggle :deep(.p-togglebutton:not(:disabled):not(.p-togglebutton-checked):hover) {
@@ -365,13 +380,20 @@ function openCreate() {
 }
 
 .view-toggle :deep(.p-togglebutton .pi) {
-  font-size: 0.95rem;
-}
-
-.view-toggle__option {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.view-toggle__option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  line-height: 1;
 }
 
 .visually-hidden {
