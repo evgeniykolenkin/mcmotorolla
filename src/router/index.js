@@ -12,7 +12,9 @@ const routes = [
     path: '/games',
     name: 'games',
     component: HomeView,
-    meta: { title: 'Игры' }
+    // Поиск и сортировка переписывают query через replace, оставаясь на той же
+    // странице: прокруткой в этом случае управляет сама CatalogView.
+    meta: { title: 'Игры', keepQueryScroll: true }
   },
   {
     path: '/games/:slug',
@@ -24,7 +26,7 @@ const routes = [
     path: '/movies',
     name: 'movies',
     component: () => import('../views/MoviesView.vue'),
-    meta: { title: 'Фильмы', requiresOwner: true }
+    meta: { title: 'Фильмы', requiresOwner: true, keepQueryScroll: true }
   },
   {
     path: '/movies/:slug',
@@ -71,6 +73,14 @@ const router = createRouter({
   scrollBehavior(to, from, savedPosition) {
     if (savedPosition) return savedPosition
 
+    // Смена фильтра — это replace того же адреса с другим query. Список
+    // каталога в этом случае сам поднимает страницу к панели фильтров
+    // (CatalogView), поэтому роутер не должен ни бросать его к hero, ни
+    // отматывать в начало. Панель админа сюда не попадает: у её вкладок
+    // смена query обязана начинать страницу сверху.
+    const samePath = to.name === from.name && to.path === from.path
+    if (samePath && to.meta.keepQueryScroll) return false
+
     const hash = String(to.hash ?? '')
     if (!hash) return { top: 0 }
 
@@ -90,8 +100,7 @@ const router = createRouter({
     // Пока элемента нет, внутри той же страницы позицию не трогаем: иначе
     // пользователь «прыгает» в начало и обратно. При переходе с другой
     // страницы показываем начало материала, чтобы не унаследовать прокрутку.
-    const samePage = to.name === from.name && to.params.slug === from.params.slug
-    return samePage ? false : { top: 0 }
+    return samePath ? false : { top: 0 }
   }
 })
 

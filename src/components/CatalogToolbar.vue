@@ -94,6 +94,8 @@ useTypeToSearch(searchInput, search)
   height: var(--control-h);
   padding-left: 34px;
   padding-right: 34px;
+  /* Длинный placeholder тоже заканчивается «…», а не рвётся по букве */
+  text-overflow: ellipsis;
 }
 
 .toolbar__clear {
@@ -127,9 +129,12 @@ useTypeToSearch(searchInput, search)
   line-height: 1;
 }
 
+/* Ширина не зависит от выбранной подписи: иначе длинное значение
+   («По статусу прохождения») растягивает селект и ломает строку тулбара.
+   Контент шире базиса обрезается многоточием в .p-select-label. */
 .toolbar__select {
-  flex: 0 0 auto;
-  min-width: 210px;
+  flex: 0 1 264px;
+  min-width: 0;
   margin-inline-start: auto;
 }
 
@@ -143,13 +148,19 @@ useTypeToSearch(searchInput, search)
   height: var(--control-h);
   display: inline-flex;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
 }
 
+/* display: block, а не flex: у flex-контейнера text-overflow не применяется
+   к анонимному текстовому элементу, поэтому подпись обрезалась бы по букве.
+   По вертикали label центрируется самим .p-select (align-items: center). */
 .toolbar :deep(.p-select-label) {
-  display: flex;
-  align-items: center;
+  display: block;
+  min-width: 0;
   line-height: 1;
   padding-block: 0;
+  text-overflow: ellipsis;
 }
 
 @media (max-width: 640px) {
@@ -159,7 +170,9 @@ useTypeToSearch(searchInput, search)
   }
 
   .toolbar__select {
-    flex: 1 1 auto;
+    /* basis 0, а не auto: ширина строки не зависит от длины подписи,
+       поэтому селект и переключатель вида всегда остаются в одной строке */
+    flex: 1 1 0;
     min-width: 0;
     margin-inline-start: 0;
   }

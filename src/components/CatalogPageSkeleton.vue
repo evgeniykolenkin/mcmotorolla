@@ -103,8 +103,8 @@ const catalog = getCatalog(props.catalogKey)
 }
 
 .toolbar__select {
-  flex: 0 0 auto;
-  min-width: 210px;
+  flex: 0 1 264px;
+  min-width: 0;
   margin-inline-start: auto;
 }
 
@@ -146,7 +146,7 @@ const catalog = getCatalog(props.catalogKey)
   }
 
   .toolbar__select {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-width: 0;
     margin-inline-start: 0;
   }

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
@@ -92,6 +92,89 @@ const detailContext = computed(() =>
 
 const CONTEXT_SYNC_DELAY = 250
 let contextTimer = null
+let scrollFrame = null
+/**
+ * Позиция страницы до перестроения списка.
+ *
+ * Отсчёт «не прокручиваем вниз» идёт от неё, а не от window.scrollY в момент
+ * прокрутки: при фильтрации, резко сокращающей выдачу, документ на кадр
+ * становится короче экрана, и браузер сам прижимает scrollY к нулю. Если
+ * сравнивать с уже сброшенным значением, прокрутка к панели не случится.
+ */
+let scrollStartY = 0
+
+// Панель поиска и сортировки: при смене фильтра страница поднимается к ней, а
+// не к hero. Роутер такие replace не прокручивает (meta.keepQueryScroll).
+const toolbarRef = ref(null)
+const STICKY_GAP = 10 // зазор панели под шапкой: top в .toolbar
+
+/**
+ * Позиция элемента в потоке документа.
+ *
+ * offsetTop здесь не годится: у sticky-элемента Chrome отдаёт позицию уже со
+ * сдвигом липкости (при scrollY = 1400 и top: 86 тулбар «лежит» на 1486).
+ * Поэтому на один синхронный замер снимаем sticky — раскладка от этого не
+ * меняется (sticky занимает то же место в потоке), а rect даёт настоящую
+ * позицию. Кадр не перерисовывается: стиль возвращается до возврата из функции.
+ */
+function naturalTop(element) {
+  const inline = element.style.position
+  element.style.position = 'static'
+  const top = element.getBoundingClientRect().top + window.scrollY
+  element.style.position = inline
+  return top
+}
+
+/** Куда поднять страницу, чтобы панель встала на своё липкое место. */
+function resultsAnchor() {
+  // CatalogToolbar — компонент, сам <div class="toolbar"> лежит в $el.
+  const element = toolbarRef.value?.$el ?? toolbarRef.value
+  if (!(element instanceof HTMLElement)) return null
+
+  // top панели задан через calc() — берём вычисленное значение. Если браузер
+  // вернул нерезолвленную формулу, считаем от высоты липкой шапки.
+  const stickyTop = parseFloat(getComputedStyle(element).top)
+  const headerHeight = parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue('--app-header-height')
+  )
+  const offset = Number.isFinite(stickyTop) ? stickyTop : (headerHeight || 76) + STICKY_GAP
+
+  return Math.max(0, naturalTop(element) - offset)
+}
+
+/**
+ * Новый порядок списка: поднимаем к панели фильтров, но никогда не вниз.
+ *
+ * Прокрутка ждёт два кадра: PrimeVue при открытии списка сортировки зовёт
+ * scrollIntoView на выбранной опции — если ехать сразу, его выравнивание
+ * перебьёт нашу прокрутку и страница останется у оверлея.
+ */
+function scheduleScrollToResults() {
+  if (scrollFrame) cancelAnimationFrame(scrollFrame)
+
+  scrollFrame = requestAnimationFrame(() => {
+    scrollFrame = requestAnimationFrame(async () => {
+      scrollFrame = null
+
+      // Ждём отрисовку: после фильтра высота страницы могла уменьшиться.
+      await nextTick()
+
+      const top = resultsAnchor()
+      if (top === null || scrollStartY <= top + 4) return
+
+      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      window.scrollTo({ top, behavior: reducedMotion ? 'auto' : 'smooth' })
+    })
+  })
+}
+
+/** Контекст пришёл из адреса (F5, «Назад», прямая ссылка) — прокрутку не трогаем. */
+function contextMatchesUrl() {
+  const next = catalogContextQuery({ search: search.value, sortBy: sortBy.value })
+  const sort = typeof route.query.sort === 'string' ? route.query.sort : ''
+  const q = typeof route.query.q === 'string' ? route.query.q : ''
+  return (next.sort ?? '') === sort && (next.q ?? '') === q
+}
 
 function writeContext() {
   const next = catalogContextQuery({ search: search.value, sortBy: sortBy.value })
@@ -112,13 +195,24 @@ function writeContext() {
     })
 }
 
-// Поиск набирается посимвольно — не дёргаем роутер на каждую букву.
+// Поиск набирается посимвольно — не дёргаем роутер на каждую букву. Прокрутка
+// нужна только от действий пользователя: контекст из адреса уже стоит на месте.
 watch([search, sortBy], () => {
+  if (!contextMatchesUrl()) {
+    // Позицию запоминаем только для первого события серии (быстрый набор):
+    // следующие символы приходят, когда страница уже перестроилась.
+    if (!scrollFrame) scrollStartY = window.scrollY
+    scheduleScrollToResults()
+  }
+
   clearTimeout(contextTimer)
   contextTimer = setTimeout(writeContext, CONTEXT_SYNC_DELAY)
 })
 
-onBeforeUnmount(() => clearTimeout(contextTimer))
+onBeforeUnmount(() => {
+  clearTimeout(contextTimer)
+  if (scrollFrame) cancelAnimationFrame(scrollFrame)
+})
 
 onMounted(() => {
   ensureLoaded()
@@ -137,7 +231,7 @@ function openCreate() {
 
       <CatalogStats :catalog="catalog" />
 
-      <CatalogToolbar :catalog="catalog">
+      <CatalogToolbar ref="toolbarRef" :catalog="catalog">
         <template #actions>
           <span id="catalog-view-label" class="visually-hidden">{{ catalog.labels.viewAria }}</span>
           <SelectButton
