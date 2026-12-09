@@ -88,6 +88,7 @@ export const BUTTON_COLORS = [
   { label: 'Зелёный', value: 'success', swatch: '#22c55e' },
   { label: 'Оранжевый', value: 'warn', swatch: '#f97316' },
   { label: 'Красный', value: 'danger', swatch: '#ef4444' },
+  { label: 'Фиолетовый', value: 'help', swatch: '#a855f7' },
   {
     label: 'Контрастный',
     value: 'contrast',
