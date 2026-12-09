@@ -153,6 +153,12 @@ defineExpose({ resetBody })
       fluid
     />
 
+    <p class="comment-form__md-hint muted">
+      Поддерживается markdown: <code>**жирный**</code>, <code>*курсив*</code>,
+      <code>~~зачёркнутый~~</code>, <code>++подчёркнутый++</code>,
+      <code>||спойлер||</code>, <code>[ссылка](https://…)</code>.
+    </p>
+
     <div class="comment-form__footer">
       <Button
         type="button"
@@ -232,6 +238,22 @@ defineExpose({ resetBody })
   width: 100%;
   min-height: 82px;
   resize: vertical;
+}
+
+.comment-form__md-hint {
+  margin-top: -2px;
+  font-size: 0.76rem;
+  line-height: 1.55;
+}
+
+.comment-form__md-hint code {
+  padding: 0 4px;
+  border-radius: 5px;
+  background: var(--app-surface-2);
+  color: var(--app-text);
+  font-family: 'JetBrains Mono', 'Consolas', monospace;
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
 }
 
 .comment-form__footer {

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import Button from 'primevue/button'
 import CommentReactions from './CommentReactions.vue'
+import MarkdownText from './MarkdownText.vue'
 import { avatarSrc } from '../config/avatars'
 import { formatDateTime, formatRelativeTime } from '../utils/format'
 
@@ -117,7 +118,7 @@ function remove() {
         </div>
       </div>
 
-      <p class="comment__body">{{ comment.body }}</p>
+      <MarkdownText class="comment__body" :text="comment.body" />
 
       <CommentReactions
         v-if="reactionsEnabled && !readOnly"
@@ -253,8 +254,18 @@ function remove() {
 .comment__body {
   font-size: 0.94rem;
   line-height: 1.6;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Содержимое приходит из v-html и не получает scope-id, поэтому отступы
+   абзацев переопределяем через :deep. Комментарий ограничен 500 символами,
+   и общие 12px между абзацами раздували бы ветку. */
+.comment__body :deep(p) {
+  margin: 0 0 8px;
+}
+
+.comment__body :deep(p:last-child) {
+  margin-bottom: 0;
 }
 
 .comment--reply {

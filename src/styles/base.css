@@ -456,6 +456,48 @@ body.p-overflow-hidden {
   text-underline-offset: 3px;
 }
 
+/* ||спойлер||: плашка скрывает текст до клика; через 5 секунд MarkdownText
+   снова её закрывает. Разметка остаётся строчной, поэтому плашка переносится
+   вместе с текстом. */
+.markdown-body .md-spoiler {
+  padding: 0 3px;
+  border-radius: 4px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.markdown-body .md-spoiler:not(.is-revealed) {
+  background: var(--app-text-muted);
+  color: transparent;
+}
+
+.markdown-body .md-spoiler:not(.is-revealed) * {
+  color: transparent !important;
+  text-decoration-color: transparent !important;
+}
+
+.markdown-body .md-spoiler.is-revealed {
+  background: var(--app-surface-2);
+  color: inherit;
+  user-select: text;
+}
+
+.markdown-body .md-spoiler:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .markdown-body .md-spoiler {
+    transition: none;
+  }
+}
+
 .markdown-body blockquote {
   margin: 0 0 12px;
   padding: 8px 14px;
