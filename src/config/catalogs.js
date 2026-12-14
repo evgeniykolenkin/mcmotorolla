@@ -152,8 +152,7 @@ const games = {
   },
   stats: {
     completed: 'Пройдено',
-    dropped: 'Брошено',
-    average: 'Средняя оценка'
+    dropped: 'Брошено'
   },
   form: {
     createTitle: 'Новая игра',
@@ -309,8 +308,7 @@ const movies = {
   },
   stats: {
     completed: 'Просмотрено',
-    dropped: 'Брошено',
-    average: 'Средняя оценка'
+    dropped: 'Брошено'
   },
 
   form: {

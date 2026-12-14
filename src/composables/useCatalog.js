@@ -134,16 +134,12 @@ function createStore(catalog) {
       (sum, item) => sum + (Number(item.duration) || 0),
       0
     )
-    const average = count
-      ? published.reduce((sum, item) => sum + (Number(item.rating) || 0), 0) / count
-      : 0
 
     return {
       count,
       completed,
       dropped,
-      duration: Math.round(duration * 10) / 10,
-      average: count ? average.toFixed(1).replace('.', ',') : '—'
+      duration: Math.round(duration * 10) / 10
     }
   })
 

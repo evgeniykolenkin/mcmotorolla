@@ -20,12 +20,6 @@ const items = computed(() => [
     value: stats.value.dropped
   },
   {
-    icon: 'pi pi-star-fill',
-    label: props.catalog.stats.average,
-    value: stats.value.average,
-    suffix: ' / 10'
-  },
-  {
     icon: 'pi pi-clock',
     label: props.catalog.duration.statLabel,
     value: props.catalog.duration.statValue(stats.value.duration),
@@ -51,7 +45,7 @@ const items = computed(() => [
 <style scoped>
 .stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
 

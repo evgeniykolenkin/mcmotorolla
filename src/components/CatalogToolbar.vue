@@ -16,6 +16,12 @@ const sortOptions = computed(() => catalogSortOptions(props.catalog))
 
 const searchInput = ref(null)
 useTypeToSearch(searchInput, search)
+
+function onSearchEscape(event) {
+  if (event.isComposing || !search.value) return
+  event.preventDefault()
+  search.value = ''
+}
 </script>
 
 <template>
@@ -29,6 +35,7 @@ useTypeToSearch(searchInput, search)
         :maxlength="CATALOG_SEARCH_MAX"
         class="toolbar__input"
         :aria-label="catalog.labels.searchAria"
+        @keydown.escape="onSearchEscape"
       />
       <button
         v-if="search"
