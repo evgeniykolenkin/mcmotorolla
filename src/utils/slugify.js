@@ -5,14 +5,22 @@ const TRANSLIT = {
   ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya'
 }
 
-/** «Ведьмак 3: Дикая Охота» → «vedmak-3-dikaya-ohota» */
-export function slugify(value = '') {
-  return value
-    .toString()
+/**
+ * Кириллица → латиница посимвольно, без чистки знаков:
+ * «Ведьмак 3: Дикая Охота» → «vedmak 3: dikaya ohota».
+ * Общая таблица для слагов и поиска (`utils/searchMatch.js`).
+ */
+export function transliterate(value = '') {
+  return String(value)
     .toLowerCase()
     .split('')
     .map((char) => (char in TRANSLIT ? TRANSLIT[char] : char))
     .join('')
+}
+
+/** «Ведьмак 3: Дикая Охота» → «vedmak-3-dikaya-ohota» */
+export function slugify(value = '') {
+  return transliterate(value)
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 80)

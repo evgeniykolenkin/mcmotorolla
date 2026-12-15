@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { catalogs } from '../config/catalogs'
 import { catalogRepositories } from '../services/catalogRegistry'
+import { buildSearchEntry, searchTier } from '../utils/searchMatch'
 
 /**
  * Состояние одного каталога: список, поиск, сортировка и CRUD.
@@ -105,19 +106,37 @@ function createStore(catalog) {
     items.value.filter((item) => item.published)
   )
 
+  // Заготовки для поиска: транслитерация и аббревиатуры считаются один раз
+  // на запись, а не на каждое нажатие клавиши в поле поиска.
+  const searchEntries = computed(() => {
+    const map = new Map()
+    for (const item of publishedItems.value) map.set(item, buildSearchEntry(item))
+    return map
+  })
+
   const filteredItems = computed(() => {
-    const query = search.value.trim().toLowerCase()
+    const query = search.value.trim()
+    const sorter = sorters[sortBy.value] ?? sorters.recent
+    const matched = []
 
-    return publishedItems.value
-      .filter((item) => {
-        if (category.value !== ALL_CATEGORIES && item.category !== category.value) return false
-        if (!query) return true
+    for (const item of publishedItems.value) {
+      if (category.value !== ALL_CATEGORIES && item.category !== category.value) continue
 
-        return [item.title, item.genre, item.verdict, item.category]
-          .filter(Boolean)
-          .some((field) => String(field).toLowerCase().includes(query))
-      })
-      .sort(sorters[sortBy.value] ?? sorters.recent)
+      if (!query) {
+        matched.push({ item, tier: 0 })
+        continue
+      }
+
+      const entry = searchEntries.value.get(item) ?? buildSearchEntry(item)
+      const tier = searchTier(entry, query)
+      if (tier !== null) matched.push({ item, tier })
+    }
+
+    // При поиске выше точные совпадения, ниже транслит и нечёткие слова;
+    // внутри группы — выбранная сортировка. Без запроса всех уровень 0.
+    return matched
+      .sort((a, b) => a.tier - b.tier || sorter(a.item, b.item))
+      .map(({ item }) => item)
   })
 
   // В админке — по дате просмотра/прохождения: записи без даты в конце.
