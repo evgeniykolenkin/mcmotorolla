@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '../views/HomeView.vue'
 import { useAuth } from '../composables/useAuth'
+import { site } from '../config/site'
 
 const routes = [
   {
@@ -114,7 +115,8 @@ router.beforeEach((to) => {
 })
 
 router.afterEach((to) => {
-  const base = 'mcmotorolla — игры и фильмы, которые я прошёл'
+  // Заголовок главной — та же строка, что <title> и og:title в index.html.
+  const base = site.title
   document.title = to.name === 'games' ? base : `${to.meta.title ?? 'Страница'} · mcmotorolla`
 })
 

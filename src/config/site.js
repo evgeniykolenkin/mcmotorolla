@@ -6,7 +6,11 @@ import { isSupabaseConfigured } from '../services/supabaseClient'
  */
 export const site = {
   nickname: 'mcmotorolla',
-  title: 'mcmotorolla — игры, которые я прошёл',
+  // Заголовок сайта для вкладки браузера и поисковиков. Должен совпадать с
+  // <title> и og:title в index.html и с SITE_TAGLINE в api/_ogMeta.js —
+  // index.html статический, поэтому строка живёт в трёх местах.
+  title: 'mcmotorolla — во что играл, что смотрел',
+  // Подзаголовок-заголовок hero на главной («Игры, которые я прошёл»).
   tagline: 'Игры, которые я прошёл',
   subtitle:
     'Честный дневник: оценка от 1 до 10, сколько часов заняло и как это было. Без спойлеров там, где можно без них.',

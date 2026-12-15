@@ -18,6 +18,11 @@ export const OG_KINDS = new Set(['game', 'movie'])
 
 const FALLBACK_ORIGIN = 'https://mcmotorolla.vercel.app'
 const SITE_NAME = 'mcmotorolla'
+// Подпись сайта — та же, что <title> и og:title в index.html и site.title в
+// src/config/site.js (там её ставит router.afterEach). Дублируется потому, что
+// index.html статический, а функция на Vercel не тянет клиентский конфиг.
+const SITE_TAGLINE = 'во что играл, что смотрел'
+const SITE_TITLE = `${SITE_NAME} — ${SITE_TAGLINE}`
 const DEFAULT_IMAGE = '/og.png'
 const DEFAULT_DESCRIPTION = 'Дневник игр и фильмов: оценки от 1 до 10, заметки о прохождении и впечатления.'
 const MAX_DESCRIPTION = 200
@@ -111,7 +116,7 @@ function cardImageUrl(card, origin) {
 /** «CloverPit — 7/10 · mcmotorolla» */
 export function ogTitle(card) {
   const title = String(card?.title ?? '').trim()
-  if (!title) return `${SITE_NAME} — игры и фильмы, которые я прошёл`
+  if (!title) return SITE_TITLE
 
   const rating = Number(card?.rating)
   return Number.isFinite(rating) && rating > 0
@@ -193,7 +198,7 @@ export function renderOgHtml({ card = null, kind, slug, origin }) {
   const image = card ? cardImageUrl(card, siteOrigin) : `${siteOrigin}${DEFAULT_IMAGE}`
   const imageAlt = card
     ? `${String(card.title ?? '').trim()} — обложка`
-    : `${SITE_NAME} — игры и фильмы, которые я прошёл`
+    : SITE_TITLE
 
   return `<!doctype html>
 <html lang="ru" class="p-dark">
