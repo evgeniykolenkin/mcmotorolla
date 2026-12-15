@@ -294,9 +294,13 @@ async function onPickMetadata(event) {
   }
 }
 
+/**
+ * Убирает только обложку. externalId (Steam appid / TMDB id) — отдельные
+ * метаданные записи: по ним строится кнопка-ссылка на магазин, и при замене
+ * картинки на свою она не должна исчезать.
+ */
 function clearCover() {
   form.coverUrl = ''
-  form.externalId = null
   coverFailed.value = false
 }
 

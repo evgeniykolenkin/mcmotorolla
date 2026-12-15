@@ -9,7 +9,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "restore:ids": "node --env-file=.env.local scripts/restore-external-ids.mjs"
   },
   "dependencies": {
     "@primevue/themes": "^4.5.4",
