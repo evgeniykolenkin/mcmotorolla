@@ -119,6 +119,21 @@ const catalog = getCatalog(props.catalogKey)
   .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  /* Как у CatalogStats.vue: последняя нечётная плитка занимает всю строку */
+  .stats > .stat:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
+  .toolbar__search {
+    flex: 1 1 180px;
+  }
+
+  .toolbar__select {
+    flex: 0 1 220px;
+  }
 }
 
 @media (max-width: 640px) {

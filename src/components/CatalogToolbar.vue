@@ -148,6 +148,7 @@ function onSearchEscape(event) {
 .toolbar__actions {
   display: inline-flex;
   align-items: center;
+  gap: 8px;
   flex: 0 0 auto;
 }
 
@@ -168,6 +169,21 @@ function onSearchEscape(event) {
   line-height: 1;
   padding-block: 0;
   text-overflow: ellipsis;
+}
+
+/* Пока панель ещё не перестроилась в столбик, поиск и сортировка сжимаются
+   сильнее: поиск, селект и кнопки остаются в одной строке уже с ~640px,
+   вместо того чтобы кнопки падали на пустую вторую строку. Порог 760px, а не
+   740: с резервом под скроллбар (`scrollbar-gutter`) десктопные базисы
+   перестают помещаться в строку уже с ~751px */
+@media (max-width: 760px) {
+  .toolbar__search {
+    flex: 1 1 180px;
+  }
+
+  .toolbar__select {
+    flex: 0 1 220px;
+  }
 }
 
 @media (max-width: 640px) {

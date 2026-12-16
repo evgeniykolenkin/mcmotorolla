@@ -1,9 +1,10 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
 import SelectButton from 'primevue/selectbutton'
+import { useToast } from 'primevue/usetoast'
 import CatalogHero from '../components/CatalogHero.vue'
 import CatalogStats from '../components/CatalogStats.vue'
 import CatalogToolbar from '../components/CatalogToolbar.vue'
@@ -15,6 +16,10 @@ import { getCatalog } from '../config/catalogs'
 import { useCatalog } from '../composables/useCatalog'
 import { useAuth } from '../composables/useAuth'
 import { applyCatalogContext, catalogContextQuery } from '../utils/catalogContext'
+
+// Форма создания грузится только владельцу и только в момент открытия:
+// посетителям чанк с формой (и парсером ссылок Кинопоиска) не нужен.
+const CatalogFormDialog = defineAsyncComponent(() => import('../components/CatalogFormDialog.vue'))
 
 const props = defineProps({
   catalogKey: { type: String, default: 'games' }
@@ -37,6 +42,9 @@ const {
 } = useCatalog(catalog)
 
 const { isOwner } = useAuth()
+const toast = useToast()
+
+const formVisible = ref(false)
 
 const VIEW_STORAGE_KEY = `mcmotorolla.${catalog.key}-view.v1`
 const viewOptions = [
@@ -219,8 +227,19 @@ onMounted(() => {
   writeContext()
 })
 
+// Создание открывается здесь же, без перехода в админку: форма пишет в общий
+// стор каталога, поэтому список, счётчики и заглушка обновляются сразу.
 function openCreate() {
-  router.push({ name: 'admin', query: { tab: catalog.admin.tab, create: '1' } })
+  formVisible.value = true
+}
+
+function onSaved(saved) {
+  toast.add({
+    severity: 'success',
+    summary: catalog.form.savedCreate,
+    detail: saved.title,
+    life: 2600
+  })
 }
 </script>
 
@@ -251,6 +270,16 @@ function openCreate() {
               </span>
             </template>
           </SelectButton>
+          <span v-if="isOwner" class="create-control">
+            <button
+              type="button"
+              class="create-control__button"
+              :aria-label="catalog.admin.addLabel"
+              @click="openCreate"
+            >
+              <i class="pi pi-plus" aria-hidden="true" />
+            </button>
+          </span>
         </template>
       </CatalogToolbar>
 
@@ -307,6 +336,14 @@ function openCreate() {
     </div>
 
     <ScrollTopButton />
+
+    <CatalogFormDialog
+      v-if="isOwner"
+      v-model="formVisible"
+      :catalog="catalog"
+      :item="null"
+      @saved="onSaved"
+    />
   </div>
 </template>
 
@@ -396,6 +433,52 @@ function openCreate() {
   line-height: 1;
 }
 
+/* «+» — такой же блок, как переключатель вида: внешняя рамка 1px с padding 2px
+   и внутренней кнопкой 32×30 (2 + 32 + 2 = 36px по высоте). Внутренний сегмент
+   без своей рамки и фона, поэтому иконка не выглядит тяжелее соседних */
+.create-control {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 1px solid var(--app-border);
+  border-radius: 11px;
+  background: var(--app-surface-2);
+  line-height: 1;
+}
+
+.create-control__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--app-text-muted);
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.create-control__button:hover {
+  background: var(--app-accent-soft);
+  color: var(--app-text);
+}
+
+.create-control__button:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+
+.create-control__button .pi {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -418,7 +501,8 @@ function openCreate() {
 @media (max-width: 640px) {
   .view-toggle :deep(.p-togglebutton),
   .view-toggle :deep(.p-togglebutton:first-child),
-  .view-toggle :deep(.p-togglebutton:last-child) {
+  .view-toggle :deep(.p-togglebutton:last-child),
+  .create-control__button {
     width: 30px;
   }
 }

@@ -1,31 +1,31 @@
 <script setup>
-import { computed } from 'vue'
-import { useCatalog } from '../composables/useCatalog'
+import { computed } from "vue";
+import { useCatalog } from "../composables/useCatalog";
 
 const props = defineProps({
-  catalog: { type: Object, required: true }
-})
+  catalog: { type: Object, required: true },
+});
 
-const { stats } = useCatalog(props.catalog)
+const { stats } = useCatalog(props.catalog);
 
 const items = computed(() => [
   {
-    icon: 'pi pi-check-circle',
+    icon: "pi pi-check-circle",
     label: props.catalog.stats.completed,
-    value: stats.value.completed
+    value: stats.value.completed,
   },
   {
-    icon: 'pi pi-times-circle',
+    icon: "pi pi-trash",
     label: props.catalog.stats.dropped,
-    value: stats.value.dropped
+    value: stats.value.dropped,
   },
   {
-    icon: 'pi pi-clock',
+    icon: "pi pi-clock",
     label: props.catalog.duration.statLabel,
     value: props.catalog.duration.statValue(stats.value.duration),
-    suffix: props.catalog.duration.statSuffix
-  }
-])
+    suffix: props.catalog.duration.statSuffix,
+  },
+]);
 </script>
 
 <template>
@@ -89,6 +89,12 @@ const items = computed(() => [
 @media (max-width: 820px) {
   .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Нечётное число плиток (3): последняя занимает всю строку, чтобы справа
+     не оставалось пустого места */
+  .stats > .stat:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
 
