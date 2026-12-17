@@ -118,16 +118,13 @@ const clipsButtonLabel = computed(() =>
 )
 
 /**
- * Кнопка «Плеер клипов» у владельца: показывается, только когда карточка
- * свёрнута целиком — тогда её можно развернуть из панели инструментов рядом
- * с «Фон»/«Клипы». Откреплённая карточка видна сама, кнопка ей не нужна.
- * Остальным посетителям ту же кнопку рисует HeroClipsPanel на месте карточки
- * (панели инструментов у них нет).
+ * Кнопка «Плеер клипов» в правом верхнем углу hero (панель .hero__tools):
+ * показывается, только когда карточка свёрнута целиком, и одинаково у всех —
+ * гость видит там одну эту кнопку, у владельца рядом добавляются «Фон»/«Клипы».
+ * Откреплённая карточка видна сама, кнопка ей не нужна.
  */
 const { panel: clipsPanel, expand: expandClips } = useClipsPanel()
-const showClipsChip = computed(
-  () => isOwner.value && isWide.value && hasClips.value && clipsPanel.collapsed
-)
+const showClipsChip = computed(() => isWide.value && hasClips.value && clipsPanel.collapsed)
 
 /**
  * Где живёт карточка клипов. С 1100px (тот же порог, что у двухколоночной
@@ -423,14 +420,13 @@ function onClipsCleared() {
         class="hero__clips"
         :clips="heroClips"
         can-detach
-        :chip-in-tools="isOwner"
       />
 
       <!-- Скелетон карточки клипов: с виджетом hero выше, резервируем колонку -->
       <HeroClipsSkeleton v-if="wideClipsSkeleton" class="hero__clips-skeleton" />
     </div>
 
-    <div v-if="isOwner" class="hero__tools">
+    <div v-if="isOwner || showClipsChip" class="hero__tools">
       <button
         v-if="showClipsChip"
         type="button"
@@ -441,24 +437,26 @@ function onClipsCleared() {
         <i class="pi pi-video" />
         <span>Плеер клипов</span>
       </button>
-      <button
-        type="button"
-        class="hero__tool"
-        :aria-label="bgButtonLabel"
-        @click="bgVisible = true"
-      >
-        <i class="pi pi-image" />
-        <span>Фон</span>
-      </button>
-      <button
-        type="button"
-        class="hero__tool"
-        :aria-label="clipsButtonLabel"
-        @click="clipsDialog = true"
-      >
-        <i class="pi pi-video" />
-        <span>Клипы</span>
-      </button>
+      <template v-if="isOwner">
+        <button
+          type="button"
+          class="hero__tool"
+          :aria-label="bgButtonLabel"
+          @click="bgVisible = true"
+        >
+          <i class="pi pi-image" />
+          <span>Фон</span>
+        </button>
+        <button
+          type="button"
+          class="hero__tool"
+          :aria-label="clipsButtonLabel"
+          @click="clipsDialog = true"
+        >
+          <i class="pi pi-video" />
+          <span>Клипы</span>
+        </button>
+      </template>
     </div>
   </section>
 

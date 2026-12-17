@@ -11,14 +11,11 @@ import { useClipsPanel } from '../composables/useClipsPanel'
  * <body> через Teleport (из hero её иначе режет overflow: hidden) и дальше
  * живёт в position: fixed — перетаскивается за шапку по всему окну и
  * остаётся на месте при прокрутке. Кнопка со свёртыванием прячет карточку
- * целиком (плеер Twitch при этом не грузится), оставляя в hero кнопку
- * «Плеер клипов».
- *
- * Свёрнутая карточка оставляет на своём месте кнопку «Плеер клипов»:
- * у обычного посетителя — компактную плашку в колонке hero, у владельца —
- * пункт его панели инструментов рядом с «Фон»/«Клипы» (chipInTools, рисует
- * CatalogHero). Откреплённая карточка видна сама, кнопки в колонке нет;
- * раскладка hero при этом не меняется — статистика под ней не прыгает.
+ * целиком (плеер Twitch при этом не грузится) — на её месте в правом верхнем
+ * углу hero появляется кнопка «Плеер клипов» (её рисует CatalogHero: у
+ * владельца — слева от «Фон»/«Клипы», у остальных — одна в том же углу).
+ * Откреплённая карточка видна сама, кнопки для неё нет; раскладка hero при
+ * этом не меняется — статистика под ней не прыгает.
  *
  * Ниже 1100px (canDetach = false) фича выключена: карточка и так стоит под
  * hero во всю ширину контейнера. Состояние при этом не теряется — при
@@ -27,10 +24,7 @@ import { useClipsPanel } from '../composables/useClipsPanel'
 const props = defineProps({
   clips: { type: Array, default: () => [] },
   // Широкий экран: только там есть колонка hero, от которой можно открепить карточку
-  canDetach: { type: Boolean, default: false },
-  // Кнопку «Плеер клипов» рисует панель инструментов владельца (рядом с
-  // «Фон»/«Клипы»), а не колонка hero — чтобы не было двух кнопок сразу
-  chipInTools: { type: Boolean, default: false }
+  canDetach: { type: Boolean, default: false }
 })
 
 // Зазор между плавающей карточкой и краями окна, px
@@ -38,7 +32,7 @@ const EDGE = 8
 // Сдвиг мыши, после которого нажатие на шапку считается перетаскиванием, px
 const DRAG_THRESHOLD = 3
 
-const { panel, detach, pin, collapse, expand, setPosition } = useClipsPanel()
+const { panel, detach, pin, collapse, setPosition } = useClipsPanel()
 
 const root = ref(null)
 const box = ref(null)
@@ -58,9 +52,6 @@ const hasClips = computed(() => items.value.length > 0)
 const detached = computed(() => props.canDetach && panel.detached)
 const collapsed = computed(() => props.canDetach && panel.collapsed)
 const floating = computed(() => hasClips.value && detached.value && !collapsed.value)
-// Кнопка «Плеер клипов» в колонке hero — только у свёрнутой карточки:
-// откреплённая и так видна на экране, возвращать её из колонки не нужно
-const showChip = computed(() => hasClips.value && !props.chipInTools && collapsed.value)
 
 /**
  * Прижимает левый верхний угол плавающей карточки к окну: за края её не
@@ -231,19 +222,6 @@ onBeforeUnmount(() => {
         </HeroClips>
       </div>
     </Teleport>
-
-    <!-- На месте карточки в колонке hero: карточка свёрнута целиком -->
-    <button
-      v-if="showChip"
-      type="button"
-      class="clips-chip"
-      aria-label="Развернуть плеер клипов"
-      title="Развернуть"
-      @click="expand"
-    >
-      <i class="pi pi-video" aria-hidden="true" />
-      <span>Плеер клипов</span>
-    </button>
   </div>
 </template>
 
@@ -329,47 +307,9 @@ onBeforeUnmount(() => {
   color: var(--app-accent);
 }
 
-/* Кнопка «Плеер клипов» на месте карточки в правой колонке hero: по ширине
-   подписи и по центру колонки — маленькая плашка вместо большой карточки */
-.clips-chip {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: fit-content;
-  max-width: 100%;
-  margin-inline: auto;
-  padding: 14px 18px;
-  border: 1px solid var(--app-border);
-  border-radius: calc(var(--app-radius) + 2px);
-  background: color-mix(in srgb, var(--app-surface) 82%, transparent);
-  backdrop-filter: blur(12px);
-  box-shadow: var(--app-shadow);
-  color: var(--app-text);
-  font: inherit;
-  font-size: 0.9rem;
-  font-weight: 600;
-  line-height: 1.2;
-  cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease;
-}
-
-.clips-chip:hover,
-.clips-chip:focus-visible {
-  border-color: var(--app-accent);
-  color: var(--app-accent);
-}
-
-.clips-chip i {
-  font-size: 1rem;
-  line-height: 1;
-  color: var(--app-accent);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .clips-panel__ctrl,
-  .clips-chip {
-    transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  .clips-panel__ctrl {
+    transition: color 0.15s ease, background 0.15s ease;
   }
 }
 </style>
