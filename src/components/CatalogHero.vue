@@ -6,12 +6,13 @@ import { useToast } from 'primevue/usetoast'
 import EditableText from './EditableText.vue'
 import ImageEditDialog from './ImageEditDialog.vue'
 import HeroButtonDialog from './HeroButtonDialog.vue'
-import HeroClips from './HeroClips.vue'
+import HeroClipsPanel from './HeroClipsPanel.vue'
 import HeroClipsSkeleton from './HeroClipsSkeleton.vue'
 import HeroClipsDialog from './HeroClipsDialog.vue'
 import { imageSrc } from '../utils/imageSrc'
 import { parseTwitchClipUrl } from '../utils/twitch'
 import { useAuth } from '../composables/useAuth'
+import { useClipsPanel } from '../composables/useClipsPanel'
 import { useSiteContent } from '../composables/useSiteContent'
 import {
   HERO_BUTTONS_CONTENT_KEY,
@@ -114,6 +115,18 @@ const hasClips = computed(() => heroClips.value.length > 0)
 const clipsDialog = ref(false)
 const clipsButtonLabel = computed(() =>
   hasClips.value ? 'Изменить клипы в hero' : 'Добавить клипы в hero'
+)
+
+/**
+ * Кнопка «Плеер клипов» у владельца: показывается, только когда карточка
+ * свёрнута целиком — тогда её можно развернуть из панели инструментов рядом
+ * с «Фон»/«Клипы». Откреплённая карточка видна сама, кнопка ей не нужна.
+ * Остальным посетителям ту же кнопку рисует HeroClipsPanel на месте карточки
+ * (панели инструментов у них нет).
+ */
+const { panel: clipsPanel, expand: expandClips } = useClipsPanel()
+const showClipsChip = computed(
+  () => isOwner.value && isWide.value && hasClips.value && clipsPanel.collapsed
 )
 
 /**
@@ -403,11 +416,14 @@ function onClipsCleared() {
         </template>
       </div>
 
-      <!-- Клипы Twitch (широкий экран): внутри hero справа от текста -->
-      <HeroClips
+      <!-- Клипы Twitch (широкий экран): внутри hero справа от текста;
+           здесь же можно открепить карточку и таскать её по окну -->
+      <HeroClipsPanel
         v-if="hasClips && !showSkeleton && isWide"
         class="hero__clips"
         :clips="heroClips"
+        can-detach
+        :chip-in-tools="isOwner"
       />
 
       <!-- Скелетон карточки клипов: с виджетом hero выше, резервируем колонку -->
@@ -415,6 +431,16 @@ function onClipsCleared() {
     </div>
 
     <div v-if="isOwner" class="hero__tools">
+      <button
+        v-if="showClipsChip"
+        type="button"
+        class="hero__tool"
+        aria-label="Развернуть плеер клипов"
+        @click="expandClips"
+      >
+        <i class="pi pi-video" />
+        <span>Плеер клипов</span>
+      </button>
       <button
         type="button"
         class="hero__tool"
@@ -437,7 +463,7 @@ function onClipsCleared() {
   </section>
 
   <!-- Клипы Twitch (узкий экран): между hero и статистикой, во всю ширину контейнера -->
-  <HeroClips
+  <HeroClipsPanel
     v-if="hasClips && !showSkeleton && !isWide"
     class="hero__clips hero__clips--below"
     :clips="heroClips"
@@ -528,6 +554,12 @@ function onClipsCleared() {
 /* Вне hero карточка занимает всю ширину контейнера: плееру просторнее */
 .hero__clips.hero__clips--below,
 .hero__clips-skeleton--below {
+  max-width: none;
+}
+
+/* Обёртка HeroClipsPanel без ограничения ширины, а карточка внутри — тот же
+   .clips с max-width 560px, поэтому снимаем его отдельно */
+.hero__clips--below :deep(.clips) {
   max-width: none;
 }
 

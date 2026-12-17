@@ -9,6 +9,8 @@ import { clipEmbedUrl, clipPageUrl } from '../utils/twitch'
  * Показывает один клип в официальном iframe-плеере Twitch: звук, пауза,
  * качество и полный экран — родные кнопки плеера. Свои — только листание
  * (‹ ›) и точки, плюс ссылки «Все клипы» / «Открыть на Twitch».
+ * Открепление от hero, перетаскивание по окну и сворачивание — в
+ * HeroClipsPanel.vue: сюда приходят только кнопки слотом и флаг floating.
  *
  * Автоплей выключен: клип запускается кнопкой Play в плеере Twitch.
  *
@@ -21,7 +23,10 @@ import { clipEmbedUrl, clipPageUrl } from '../utils/twitch'
  */
 const props = defineProps({
   // slug-и клипов в нужном порядке
-  clips: { type: Array, default: () => [] }
+  clips: { type: Array, default: () => [] },
+  // Карточка откреплена от hero и плавает по окну (см. HeroClipsPanel.vue):
+  // шапка становится ручкой перетаскивания
+  floating: { type: Boolean, default: false }
 })
 
 // Если Twitch не ответил (баннерорез, сеть), через это время убираем заглушку,
@@ -95,6 +100,18 @@ watch(
   { immediate: true }
 )
 
+// Открепление карточки (HeroClipsPanel) переносит её в <body> через Teleport:
+// перемещение iframe в DOM перезапускает документ Twitch, поэтому снова
+// показываем заглушку, пока плеер не ответит.
+watch(
+  () => props.floating,
+  (value, previous) => {
+    if (value === previous || !embedUrl.value) return
+    frameLoaded.value = false
+    startFallbackTimer()
+  }
+)
+
 onBeforeUnmount(clearFallbackTimer)
 
 function goTo(next) {
@@ -115,6 +132,7 @@ function next() {
   <aside
     v-if="count"
     class="clips"
+    :class="{ 'clips--floating': floating }"
     aria-label="Клипы со стримов"
     @keydown.left.prevent="prev"
     @keydown.right.prevent="next"
@@ -124,16 +142,20 @@ function next() {
         <i class="pi pi-video" aria-hidden="true" />
         Клипы со стримов
       </span>
-      <a
-        class="clips__all"
-        :href="site.twitchClipsUrl"
-        target="_blank"
-        rel="noopener"
-        title="Все клипы канала на Twitch"
-      >
-        Все клипы
-        <i class="pi pi-external-link" aria-hidden="true" />
-      </a>
+      <div class="clips__head-actions">
+        <!-- Кнопки открепления и сворачивания приходят из HeroClipsPanel -->
+        <slot name="actions" />
+        <a
+          class="clips__all"
+          :href="site.twitchClipsUrl"
+          target="_blank"
+          rel="noopener"
+          title="Все клипы канала на Twitch"
+        >
+          Все клипы
+          <i class="pi pi-external-link" aria-hidden="true" />
+        </a>
+      </div>
     </header>
 
     <!-- allow полноценно заменяет устаревший allowfullscreen (иначе Chrome ругается на конфликт);
@@ -249,6 +271,23 @@ function next() {
   color: var(--app-accent);
   font-size: var(--app-btn-icon);
   line-height: 1;
+}
+
+.clips__head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* Откреплённая карточка: шапка — ручка перетаскивания (слушатели — в HeroClipsPanel) */
+.clips--floating .clips__head {
+  cursor: grab;
+  touch-action: none;
+}
+
+.clips--floating .clips__all {
+  cursor: pointer;
 }
 
 .clips__all {
