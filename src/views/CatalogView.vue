@@ -359,11 +359,13 @@ function onSaved(saved) {
   min-width: 0;
 }
 
+/* gap 2px — сегменты не слипаются: активный чуть отделён от соседнего */
 .view-toggle {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
+  gap: 2px;
   padding: 2px;
   border: 1px solid var(--app-border);
   border-radius: 11px;

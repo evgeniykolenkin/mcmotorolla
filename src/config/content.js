@@ -367,3 +367,96 @@ export function applyOverrides(overrides = {}, defaults = contentDefaults) {
 
   return result
 }
+
+/**
+ * Кнопки hero в порядке показа: слоты primary, secondary и extraButtons.
+ * Видимая кнопка — с непустой ссылкой; скрытые остаются в списке, чтобы при
+ * перестановке не сдвинуться со своих мест.
+ */
+function heroButtonSlots(data) {
+  const source = data ?? {}
+  const extras = Array.isArray(source.extraButtons) ? source.extraButtons : []
+  const slot = (label, url, icon, color) => ({
+    payload: { label: label ?? '', url: url ?? '', icon: icon ?? '', color: color ?? '' }
+  })
+
+  return [
+    slot(source.primaryLabel, source.primaryUrl, source.primaryIcon, source.primaryColor),
+    slot(
+      source.secondaryLabel,
+      source.secondaryUrl,
+      source.secondaryIcon,
+      source.secondaryColor
+    ),
+    ...extras.map((button) =>
+      slot(button?.label, button?.url, button?.icon, button?.color)
+    )
+  ].map((item) => ({ ...item, visible: Boolean(normalizeUrl(item.payload.url)) }))
+}
+
+/**
+ * Перестановка кнопок hero перетаскиванием.
+ *
+ * Кнопки хранятся не одним списком, а слотами: primary*, secondary* и
+ * JSON-массив extraButtons. Поэтому смена порядка — это перезапись слотов:
+ * первая видимая кнопка уходит в primary, вторая — в secondary, остальные —
+ * в extraButtons. Скрытые кнопки (пустая ссылка) остаются на своих местах.
+ *
+ * from — индекс перетаскиваемой кнопки среди видимых, to — индекс, куда её
+ * вставили после удаления из списка. Возвращает patch для save() только с
+ * изменившимися ключами или null, если порядок не поменялся.
+ */
+export function buildHeroButtonOrderPatch(data, from, to) {
+  const slots = heroButtonSlots(data)
+  const visible = slots.filter((slot) => slot.visible)
+  if (!Number.isInteger(from) || !Number.isInteger(to)) return null
+  if (from < 0 || from >= visible.length) return null
+
+  const target = Math.min(Math.max(to, 0), visible.length - 1)
+  if (target === from) return null
+
+  const order = visible.map((slot) => slot.payload)
+  const [moved] = order.splice(from, 1)
+  order.splice(target, 0, moved)
+
+  // Видимые слоты получают новые значения, скрытые остаются как были
+  let cursor = 0
+  const reordered = slots.map((slot) => (slot.visible ? order[cursor++] : slot.payload))
+  const [primary, secondary, ...extras] = reordered
+
+  const prefix = HERO_BUTTONS_CONTENT_KEY
+  const patch = {
+    [`${prefix}.primaryLabel`]: primary.label,
+    [`${prefix}.primaryUrl`]: normalizeUrl(primary.url),
+    [`${prefix}.primaryIcon`]: primary.icon,
+    [`${prefix}.primaryColor`]: normalizeButtonColor(primary.color, 'accent'),
+    [`${prefix}.secondaryLabel`]: secondary.label,
+    [`${prefix}.secondaryUrl`]: normalizeUrl(secondary.url),
+    [`${prefix}.secondaryIcon`]: secondary.icon,
+    [`${prefix}.secondaryColor`]: normalizeButtonColor(secondary.color, 'outline'),
+    [`${prefix}.extraButtons`]: normalizeExtraButtons(extras)
+  }
+
+  // В базу уходят только изменившиеся ключи: лишние правки не нужны
+  const source = data ?? {}
+  const current = {
+    [`${prefix}.primaryLabel`]: String(source.primaryLabel ?? ''),
+    [`${prefix}.primaryUrl`]: String(source.primaryUrl ?? ''),
+    [`${prefix}.primaryIcon`]: String(source.primaryIcon ?? ''),
+    [`${prefix}.primaryColor`]: normalizeButtonColor(source.primaryColor, 'accent'),
+    [`${prefix}.secondaryLabel`]: String(source.secondaryLabel ?? ''),
+    [`${prefix}.secondaryUrl`]: String(source.secondaryUrl ?? ''),
+    [`${prefix}.secondaryIcon`]: String(source.secondaryIcon ?? ''),
+    [`${prefix}.secondaryColor`]: normalizeButtonColor(source.secondaryColor, 'outline'),
+    [`${prefix}.extraButtons`]: JSON.stringify(normalizeExtraButtons(source.extraButtons))
+  }
+
+  const changed = {}
+  for (const [key, value] of Object.entries(patch)) {
+    const next = key.endsWith('.extraButtons') ? JSON.stringify(value) : String(value)
+    if (next === current[key]) continue
+    changed[key] = value
+  }
+
+  return Object.keys(changed).length ? changed : null
+}

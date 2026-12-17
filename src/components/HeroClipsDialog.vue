@@ -1,4 +1,3 @@
-и сделай до 8 клипов
 <script setup>
 import { computed, ref, watch } from "vue";
 import Dialog from "primevue/dialog";

@@ -16,6 +16,7 @@ import { useSiteContent } from '../composables/useSiteContent'
 import {
   HERO_BUTTONS_CONTENT_KEY,
   buttonAppearance,
+  buildHeroButtonOrderPatch,
   normalizeUrl
 } from '../config/content'
 
@@ -27,7 +28,7 @@ const props = defineProps({
 
 const toast = useToast()
 const { isOwner } = useAuth()
-const { content, ensureLoaded, pending: contentPending } = useSiteContent()
+const { content, ensureLoaded, pending: contentPending, save, saving } = useSiteContent()
 
 const showSkeleton = computed(() => props.forceSkeleton || contentPending.value)
 
@@ -178,6 +179,100 @@ function onButtonRemoved(label) {
   toast.add({ severity: 'info', summary: 'Кнопка удалена', detail: label, life: 2600 })
 }
 
+/**
+ * Порядок кнопок hero: владелец перетаскивает группу целиком (кнопка +
+ * карандаш), после отпускания порядок сразу уходит в настройки.
+ * HTML5 drag&drop — мышь/трекпад; на тач-экранах переноса нет.
+ */
+const dragIndex = ref(-1)
+const dropIndex = ref(-1)
+const dropAfter = ref(false)
+
+function isDropTarget(index) {
+  return dragIndex.value >= 0 && dropIndex.value === index && index !== dragIndex.value
+}
+
+function resetButtonDrag() {
+  dragIndex.value = -1
+  dropIndex.value = -1
+  dropAfter.value = false
+}
+
+function onButtonDragStart(index, event) {
+  if (!isOwner.value || saving.value) return
+  dragIndex.value = index
+  dropIndex.value = -1
+  dropAfter.value = false
+  // Firefox без setData перетаскивание не начинает
+  event.dataTransfer?.setData('text/plain', heroButtons.value[index]?.label ?? '')
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+}
+
+function onButtonDragOver(index, event) {
+  if (dragIndex.value < 0) return
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+
+  // Своя же кнопка целью не бывает: бросок на себя порядок не меняет
+  if (index === dragIndex.value) {
+    dropIndex.value = -1
+    dropAfter.value = false
+    return
+  }
+
+  // Вставка до или после кнопки — смотря по какой половине курсор
+  const rect = event.currentTarget.getBoundingClientRect()
+  dropIndex.value = index
+  dropAfter.value = event.clientX > rect.left + rect.width / 2
+}
+
+/** Курсор ушёл с кнопок (например, на «Кнопка» или в пустоту) — гасим полоску */
+function onActionsDragOver(event) {
+  if (dragIndex.value < 0) return
+  const action = event.target instanceof Element ? event.target.closest('.hero__action') : null
+  if (action) return
+  dropIndex.value = -1
+  dropAfter.value = false
+}
+
+function onButtonDrop(index, event) {
+  if (dragIndex.value < 0) return
+  event.preventDefault()
+  // Пока идёт сохранение, новый порядок не принимаем: иначе порядки перебьют друг друга
+  if (saving.value) {
+    resetButtonDrag()
+    return
+  }
+  const from = dragIndex.value
+  const after = dropAfter.value
+  resetButtonDrag()
+
+  if (index === from) return
+
+  // После изъятия перетаскиваемой кнопки цель справа сдвигается на одну
+  let to = after ? index + 1 : index
+  if (index > from) to -= 1
+  if (to === from) return
+  applyButtonOrder(from, to)
+}
+
+async function applyButtonOrder(from, to) {
+  const patch = buildHeroButtonOrderPatch(buttonContent.value, from, to)
+  if (!patch) return
+
+  try {
+    await save(patch)
+    toast.add({ severity: 'success', summary: 'Порядок кнопок сохранён', life: 2600 })
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: 'Не удалось сохранить порядок кнопок',
+      detail: err?.message ?? '',
+      life: 4200
+    })
+  }
+}
+
 function onClipsSaved(count) {
   if (!count) {
     toast.add({ severity: 'info', summary: 'Клипы убраны из hero', life: 2600 })
@@ -252,11 +347,25 @@ function onClipsCleared() {
             :maxlength="280"
           />
 
-          <div class="hero__actions">
+          <div
+            class="hero__actions"
+            :class="{ 'hero__actions--dragging': dragIndex >= 0 }"
+            @dragover="onActionsDragOver"
+          >
             <span
-              v-for="button in heroButtons"
+              v-for="(button, index) in heroButtons"
               :key="`${button.kind}-${button.index}`"
               class="hero__action"
+              :class="{
+                'hero__action--dragging': dragIndex === index,
+                'hero__action--drop-before': isDropTarget(index) && !dropAfter,
+                'hero__action--drop-after': isDropTarget(index) && dropAfter
+              }"
+              :draggable="isOwner"
+              @dragstart="onButtonDragStart(index, $event)"
+              @dragover="onButtonDragOver(index, $event)"
+              @drop="onButtonDrop(index, $event)"
+              @dragend="resetButtonDrag"
             >
               <Button
                 :label="button.label"
@@ -466,11 +575,47 @@ function onClipsCleared() {
 }
 
 .hero__action {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 2px;
   line-height: 1;
+}
+
+/* Порядок кнопок меняется перетаскиванием, поэтому группа — draggable */
+.hero--owner .hero__action {
+  cursor: grab;
+}
+
+.hero__actions--dragging {
+  user-select: none;
+}
+
+.hero__action--dragging {
+  opacity: 0.45;
+  cursor: grabbing;
+}
+
+/* Куда встанет кнопка: полоска слева или справа от цели */
+.hero__action--drop-before::before,
+.hero__action--drop-after::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--app-accent);
+  pointer-events: none;
+}
+
+.hero__action--drop-before::before {
+  left: -6px;
+}
+
+.hero__action--drop-after::after {
+  right: -6px;
 }
 
 .hero__action-edit {
