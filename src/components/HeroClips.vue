@@ -167,7 +167,6 @@ function next() {
         type="button"
         class="clips__nav"
         aria-label="Предыдущий клип"
-        title="Предыдущий клип"
         @click="prev"
       >
         <i class="pi pi-chevron-left" aria-hidden="true" />
@@ -183,7 +182,6 @@ function next() {
           role="tab"
           :aria-selected="i === index"
           :aria-label="`Клип ${i + 1}`"
-          :title="`Клип ${i + 1}`"
           @click="goTo(i)"
         />
       </div>
@@ -193,7 +191,6 @@ function next() {
         type="button"
         class="clips__nav"
         aria-label="Следующий клип"
-        title="Следующий клип"
         @click="next"
       >
         <i class="pi pi-chevron-right" aria-hidden="true" />
