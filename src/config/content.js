@@ -1,5 +1,6 @@
 import { catalogs } from './catalogs'
 import { site } from './site'
+import { clipPageUrl, parseTwitchClipUrl } from '../utils/twitch'
 
 /**
  * Тексты, которые владелец правит прямо на сайте (шапка, hero каталогов, подвал).
@@ -40,6 +41,9 @@ export const contentDefaults = {
     ...sharedHeroButtons,
     // Добавленные владельцем кнопки: JSON-массив [{ label, url, icon, color }]
     extraButtons: [],
+    // Twitch-клипы для виджета в hero: JSON-массив ссылок на клипы.
+    // Пустой список (дефолт) — виджета нет, hero выглядит как обычно.
+    clips: [],
     bgUrl: '',
     bgPosition: DEFAULT_HERO_BG_POSITION
   },
@@ -102,6 +106,8 @@ export const BUTTON_COLORS = [
 ]
 
 export const MAX_EXTRA_BUTTONS = 4
+// Больше восьми клипов в hero не нужно: список ручной, а плеер один
+export const MAX_HERO_CLIPS = 8
 
 /**
  * Положение фона главной — это значение CSS object-position в процентах.
@@ -173,6 +179,27 @@ export function normalizeExtraButtons(value) {
 }
 
 /**
+ * Ссылки на клипы Twitch из JSON: только валидные, без дублей, не больше
+ * MAX_HERO_CLIPS. Храним канонический адрес clips.twitch.tv/<slug>.
+ */
+export function normalizeHeroClips(value) {
+  const list = Array.isArray(value) ? value : []
+  const seen = new Set()
+  const result = []
+
+  for (const item of list) {
+    const slug = parseTwitchClipUrl(item)
+    if (!slug || seen.has(slug)) continue
+
+    seen.add(slug)
+    result.push(clipPageUrl(slug))
+    if (result.length >= MAX_HERO_CLIPS) break
+  }
+
+  return result
+}
+
+/**
  * Позиция фона: старые top/center/bottom, проценты вида «50% 30%» или дефолт.
  * Проценты ограничиваем 0–100, чтобы в CSS не улетело что-то вроде «300%».
  */
@@ -217,8 +244,14 @@ const KEEP_DEFAULT_WHEN_EMPTY = new Set([
   'footer.text'
 ])
 
-/** Ключи, которые в базе лежат строкой JSON, а в приложении — массивом. */
-const JSON_KEYS = new Set([`${HERO_BUTTONS_CONTENT_KEY}.extraButtons`])
+/**
+ * Ключи, которые в базе лежат строкой JSON, а в приложении — массивом.
+ * Для каждого — свой нормализатор: битый JSON оставляет дефолт.
+ */
+const JSON_NORMALIZERS = {
+  [`${HERO_BUTTONS_CONTENT_KEY}.extraButtons`]: normalizeExtraButtons,
+  [`${HERO_BUTTONS_CONTENT_KEY}.clips`]: normalizeHeroClips
+}
 
 /** Ключи позиции фона: значения нормализуются для каждой страницы отдельно. */
 const BG_POSITION_KEYS = new Set(
@@ -303,10 +336,10 @@ export function applyOverrides(overrides = {}, defaults = contentDefaults) {
     // Убранные из интерфейса ключи просто игнорируем
     if (DEPRECATED_KEYS.has(key)) continue
 
-    // Массивы (добавленные кнопки) хранятся строкой JSON: битый JSON — не повод падать
-    if (JSON_KEYS.has(key)) {
+    // Массивы (кнопки, клипы) хранятся строкой JSON: битый JSON — не повод падать
+    if (key in JSON_NORMALIZERS) {
       try {
-        setByPath(result, key, normalizeExtraButtons(JSON.parse(String(rawValue ?? ''))))
+        setByPath(result, key, JSON_NORMALIZERS[key](JSON.parse(String(rawValue ?? ''))))
       } catch {
         // оставляем дефолт (пустой список)
       }

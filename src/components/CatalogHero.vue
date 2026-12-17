@@ -1,12 +1,16 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Skeleton from 'primevue/skeleton'
 import { useToast } from 'primevue/usetoast'
 import EditableText from './EditableText.vue'
 import ImageEditDialog from './ImageEditDialog.vue'
 import HeroButtonDialog from './HeroButtonDialog.vue'
+import HeroClips from './HeroClips.vue'
+import HeroClipsSkeleton from './HeroClipsSkeleton.vue'
+import HeroClipsDialog from './HeroClipsDialog.vue'
 import { imageSrc } from '../utils/imageSrc'
+import { parseTwitchClipUrl } from '../utils/twitch'
 import { useAuth } from '../composables/useAuth'
 import { useSiteContent } from '../composables/useSiteContent'
 import {
@@ -96,11 +100,60 @@ const editingKind = ref('extra')
 const editingIndex = ref(-1)
 const editingButton = ref(null)
 
+/**
+ * Twitch-клипы для виджета в hero: список общий (hero.clips), как и кнопки.
+ * В настройках хранятся ссылки, здесь — уже готовые slug-и.
+ * Пустой список — виджета нет, hero выглядит как обычно.
+ */
+const heroClips = computed(() => {
+  const list = buttonContent.value.clips
+  return (Array.isArray(list) ? list : []).map(parseTwitchClipUrl).filter(Boolean)
+})
+const hasClips = computed(() => heroClips.value.length > 0)
+const clipsDialog = ref(false)
+const clipsButtonLabel = computed(() =>
+  hasClips.value ? 'Изменить клипы в hero' : 'Добавить клипы в hero'
+)
+
+/**
+ * Где живёт карточка клипов. С 1100px (тот же порог, что у двухколоночной
+ * раскладки в CSS) — внутри hero справа от текста. Ниже — отдельным блоком
+ * сразу после hero, между ним и статистикой: там карточке не тесно и она
+ * занимает всю ширину контейнера, а не жмётся в колонку hero.
+ */
+const clipsBreakpoint = '(min-width: 1100px)'
+const isWide = ref(typeof window !== 'undefined' ? window.matchMedia(clipsBreakpoint).matches : true)
+let clipsMedia = null
+
+function onClipsBreakpoint(event) {
+  isWide.value = event.matches
+}
+
+/**
+ * Скелетон карточки клипов. Пока контент в пути, неизвестно, настроены ли
+ * клипы, поэтому место под карточку резервируем сразу: иначе после загрузки
+ * hero с виджетом становится выше и секция прыгает. Когда контент уже есть
+ * (force-skeleton на странице фильмов), смотрим на реальный список.
+ */
+const clipsExpected = computed(() => hasClips.value || contentPending.value)
+const showClipsSkeleton = computed(() => showSkeleton.value && clipsExpected.value)
+const wideClipsSkeleton = computed(() => showClipsSkeleton.value && isWide.value)
+const belowClipsSkeleton = computed(() => showClipsSkeleton.value && !isWide.value)
+
 watch(heroBg, () => {
   heroBgReady.value = false
 })
 
-onMounted(ensureLoaded)
+onMounted(() => {
+  ensureLoaded()
+  clipsMedia = window.matchMedia(clipsBreakpoint)
+  isWide.value = clipsMedia.matches
+  clipsMedia.addEventListener('change', onClipsBreakpoint)
+})
+
+onBeforeUnmount(() => {
+  clipsMedia?.removeEventListener('change', onClipsBreakpoint)
+})
 
 function openSocial(url) {
   if (!url) return
@@ -124,12 +177,33 @@ function onButtonSaved(label) {
 function onButtonRemoved(label) {
   toast.add({ severity: 'info', summary: 'Кнопка удалена', detail: label, life: 2600 })
 }
+
+function onClipsSaved(count) {
+  if (!count) {
+    toast.add({ severity: 'info', summary: 'Клипы убраны из hero', life: 2600 })
+    return
+  }
+  toast.add({
+    severity: 'success',
+    summary: 'Клипы сохранены',
+    detail: `Клипов в hero: ${count}`,
+    life: 2600
+  })
+}
+
+function onClipsCleared() {
+  toast.add({ severity: 'info', summary: 'Клипы убраны из hero', life: 2600 })
+}
 </script>
 
 <template>
   <section
     class="hero"
-    :class="{ 'hero--media': Boolean(heroBg) }"
+    :class="{
+      'hero--media': Boolean(heroBg),
+      'hero--with-clips': (hasClips && isWide) || wideClipsSkeleton,
+      'hero--owner': isOwner
+    }"
     :aria-busy="showSkeleton"
   >
     <img
@@ -144,93 +218,127 @@ function onButtonRemoved(label) {
     />
     <div v-if="heroBg" class="hero__veil" aria-hidden="true" />
 
-    <div class="hero__content">
-      <div v-if="showSkeleton" class="hero__skeleton" aria-hidden="true">
-        <div class="hero__skeleton-title">
-          <Skeleton width="min(420px, 100%)" height="calc(var(--hero-title-lh) - 2px)" />
-          <Skeleton width="min(280px, 62%)" height="calc(var(--hero-title-lh) - 2px)" />
+    <div class="hero__layout">
+      <div class="hero__content">
+        <div v-if="showSkeleton" class="hero__skeleton" aria-hidden="true">
+          <div class="hero__skeleton-title">
+            <Skeleton width="min(420px, 100%)" height="calc(var(--hero-title-lh) - 2px)" />
+            <Skeleton width="min(280px, 62%)" height="calc(var(--hero-title-lh) - 2px)" />
+          </div>
+          <div class="hero__skeleton-subtitle">
+            <Skeleton width="min(520px, 100%)" height="calc(var(--hero-subtitle-lh) - 2px)" />
+            <Skeleton width="min(440px, 84%)" height="calc(var(--hero-subtitle-lh) - 2px)" />
+          </div>
+          <div class="hero__skeleton-actions">
+            <Skeleton width="168px" height="var(--hero-action-height)" border-radius="10px" />
+            <Skeleton width="168px" height="var(--hero-action-height)" border-radius="10px" />
+          </div>
         </div>
-        <div class="hero__skeleton-subtitle">
-          <Skeleton width="min(520px, 100%)" height="calc(var(--hero-subtitle-lh) - 2px)" />
-          <Skeleton width="min(440px, 84%)" height="calc(var(--hero-subtitle-lh) - 2px)" />
-        </div>
-        <div class="hero__skeleton-actions">
-          <Skeleton width="168px" height="var(--hero-action-height)" border-radius="10px" />
-          <Skeleton width="168px" height="var(--hero-action-height)" border-radius="10px" />
-        </div>
-      </div>
 
-      <template v-else>
-        <EditableText
-          tag="h1"
-          class="hero__title"
-          :model-key="`${heroKey}.title`"
-          :label="heroTitleLabel"
-          :maxlength="80"
-        />
-        <EditableText
-          tag="p"
-          class="hero__subtitle"
-          :model-key="`${heroKey}.subtitle`"
-          :label="heroSubtitleLabel"
-          multiline
-          :maxlength="280"
-        />
+        <template v-else>
+          <EditableText
+            tag="h1"
+            class="hero__title"
+            :model-key="`${heroKey}.title`"
+            :label="heroTitleLabel"
+            :maxlength="80"
+          />
+          <EditableText
+            tag="p"
+            class="hero__subtitle"
+            :model-key="`${heroKey}.subtitle`"
+            :label="heroSubtitleLabel"
+            multiline
+            :maxlength="280"
+          />
 
-        <div class="hero__actions">
-          <span
-            v-for="button in heroButtons"
-            :key="`${button.kind}-${button.index}`"
-            class="hero__action"
-          >
-            <Button
-              :label="button.label"
-              :icon="button.icon"
-              :outlined="button.appearance.outlined"
-              :severity="button.appearance.severity"
-              @click="openSocial(button.url)"
-            />
+          <div class="hero__actions">
+            <span
+              v-for="button in heroButtons"
+              :key="`${button.kind}-${button.index}`"
+              class="hero__action"
+            >
+              <Button
+                :label="button.label"
+                :icon="button.icon"
+                :outlined="button.appearance.outlined"
+                :severity="button.appearance.severity"
+                @click="openSocial(button.url)"
+              />
+              <Button
+                v-if="isOwner"
+                icon="pi pi-pencil"
+                text
+                rounded
+                size="small"
+                severity="secondary"
+                class="hero__action-edit"
+                :aria-label="`Изменить кнопку «${button.label}»`"
+                v-tooltip.top="'Подпись, ссылка, иконка, цвет'"
+                @click="openButtonEditor(button)"
+              />
+            </span>
+
             <Button
               v-if="isOwner"
-              icon="pi pi-pencil"
+              label="Кнопка"
+              icon="pi pi-plus"
               text
-              rounded
               size="small"
               severity="secondary"
-              class="hero__action-edit"
-              :aria-label="`Изменить кнопку «${button.label}»`"
-              v-tooltip.top="'Подпись, ссылка, иконка, цвет'"
-              @click="openButtonEditor(button)"
+              class="hero__add"
+              v-tooltip.top="'Добавить ещё одну кнопку'"
+              @click="openButtonEditor()"
             />
-          </span>
+          </div>
+        </template>
+      </div>
 
-          <Button
-            v-if="isOwner"
-            label="Кнопка"
-            icon="pi pi-plus"
-            text
-            size="small"
-            severity="secondary"
-            class="hero__add"
-            v-tooltip.top="'Добавить ещё одну кнопку'"
-            @click="openButtonEditor()"
-          />
-        </div>
-      </template>
+      <!-- Клипы Twitch (широкий экран): внутри hero справа от текста -->
+      <HeroClips
+        v-if="hasClips && !showSkeleton && isWide"
+        class="hero__clips"
+        :clips="heroClips"
+      />
+
+      <!-- Скелетон карточки клипов: с виджетом hero выше, резервируем колонку -->
+      <HeroClipsSkeleton v-if="wideClipsSkeleton" class="hero__clips-skeleton" />
     </div>
 
-    <button
-      v-if="isOwner"
-      type="button"
-      class="hero__bg-edit"
-      :aria-label="bgButtonLabel"
-      v-tooltip.top="bgButtonLabel"
-      @click="bgVisible = true"
-    >
-      <i class="pi pi-image" />
-      <span>Фон</span>
-    </button>
+    <div v-if="isOwner" class="hero__tools">
+      <button
+        type="button"
+        class="hero__tool"
+        :aria-label="bgButtonLabel"
+        @click="bgVisible = true"
+      >
+        <i class="pi pi-image" />
+        <span>Фон</span>
+      </button>
+      <button
+        type="button"
+        class="hero__tool"
+        :aria-label="clipsButtonLabel"
+        @click="clipsDialog = true"
+      >
+        <i class="pi pi-video" />
+        <span>Клипы</span>
+      </button>
+    </div>
   </section>
+
+  <!-- Клипы Twitch (узкий экран): между hero и статистикой, во всю ширину контейнера -->
+  <HeroClips
+    v-if="hasClips && !showSkeleton && !isWide"
+    class="hero__clips hero__clips--below"
+    :clips="heroClips"
+  />
+
+  <!-- Тот же скелетон на узком экране: карточка встаёт после hero -->
+  <HeroClipsSkeleton
+    v-if="belowClipsSkeleton"
+    class="hero__clips-skeleton hero__clips-skeleton--below"
+  />
 
   <ImageEditDialog
     v-if="isOwner"
@@ -255,6 +363,13 @@ function onButtonRemoved(label) {
     @saved="onButtonSaved"
     @removed="onButtonRemoved"
   />
+
+  <HeroClipsDialog
+    v-if="isOwner"
+    v-model="clipsDialog"
+    @saved="onClipsSaved"
+    @cleared="onClipsCleared"
+  />
 </template>
 
 <style scoped>
@@ -273,9 +388,46 @@ function onButtonRemoved(label) {
   box-shadow: var(--app-shadow);
 }
 
-.hero__content {
+.hero__layout {
   position: relative;
   z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+
+/*
+ * С клипами hero делится на текст и карточку плеера: с 1100px — две колонки.
+ * Ниже 1100px карточка вообще не внутри hero (см. isWide в скрипте) и встаёт
+ * после секции на всю ширину контейнера. Без клипов — одна колонка, как раньше,
+ * потому что .hero__layout сам по себе ничего не меняет.
+ */
+@media (min-width: 1100px) {
+  .hero--with-clips .hero__layout {
+    grid-template-columns: minmax(0, 1fr) minmax(400px, 480px);
+    gap: clamp(20px, 3vw, 36px);
+    align-items: center;
+  }
+
+  /* Кнопки владельца «Фон»/«Клипы» висят в правом верхнем углу — карточке нужен зазор под ними */
+  .hero--owner.hero--with-clips .hero__clips,
+  .hero--owner.hero--with-clips .hero__clips-skeleton {
+    margin-top: 16px;
+  }
+}
+
+/* Вне hero карточка занимает всю ширину контейнера: плееру просторнее */
+.hero__clips.hero__clips--below,
+.hero__clips-skeleton--below {
+  max-width: none;
+}
+
+/* Скелетон карточки клипов появляется так же, как скелетон текста hero */
+.hero__clips-skeleton {
+  animation: hero-skeleton-in 0.24s ease 0.12s both;
+}
+
+.hero__content {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -355,11 +507,17 @@ function onButtonRemoved(label) {
   color: var(--app-text);
 }
 
-.hero__bg-edit {
+.hero__tools {
   position: absolute;
-  top: 14px;
+  top: 12px;
   right: 14px;
   z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hero__tool {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -375,12 +533,12 @@ function onButtonRemoved(label) {
   transition: color 0.15s ease, border-color 0.15s ease;
 }
 
-.hero__bg-edit:hover {
+.hero__tool:hover {
   color: var(--app-text);
   border-color: var(--app-accent);
 }
 
-.hero__bg-edit i {
+.hero__tool i {
   font-size: var(--app-btn-icon);
   line-height: 1;
 }
@@ -416,6 +574,8 @@ function onButtonRemoved(label) {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  /* Плашки задают ширину в процентах, а проценты считаются от скелетона */
+  width: 100%;
   animation: hero-skeleton-in 0.24s ease 0.12s both;
 }
 
@@ -424,6 +584,7 @@ function onButtonRemoved(label) {
   flex-direction: column;
   gap: 4px;
   margin-bottom: var(--hero-title-gap);
+  width: 100%;
   /* Высота под все строки заголовка: две линии + запас до резерва */
   height: calc(var(--hero-title-lh) * var(--hero-title-lines));
 }
@@ -433,6 +594,7 @@ function onButtonRemoved(label) {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  width: 100%;
   height: calc(var(--hero-subtitle-lh) * var(--hero-subtitle-lines));
 }
 
@@ -454,17 +616,22 @@ function onButtonRemoved(label) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero__skeleton {
+  .hero__skeleton,
+  .hero__clips-skeleton {
     animation: none;
   }
 }
 
 @media (max-width: 640px) {
-  .hero__bg-edit {
+  .hero__layout {
+    gap: 20px;
+  }
+
+  .hero__tool {
     padding: 7px 9px;
   }
 
-  .hero__bg-edit span {
+  .hero__tool span {
     display: none;
   }
 }

@@ -1,5 +1,8 @@
 import { isSupabaseConfigured } from '../services/supabaseClient'
 
+/** Канал Twitch: из него собираются ссылки на канал и на его клипы. */
+const TWITCH_CHANNEL = 'mcmotorolla'
+
 /**
  * Всё «брендирование» сайта в одном месте.
  * Меняешь ник или ссылку на Twitch/Telegram — правишь только этот файл.
@@ -14,7 +17,9 @@ export const site = {
   tagline: 'Игры, которые я прошёл',
   subtitle:
     'Честный дневник: оценка от 1 до 10, сколько часов заняло и как это было. Без спойлеров там, где можно без них.',
-  twitchUrl: 'https://www.twitch.tv/mcmotorolla',
+  twitchUrl: `https://www.twitch.tv/${TWITCH_CHANNEL}`,
+  // Список клипов канала — ссылка «Все клипы» у виджета клипов в hero
+  twitchClipsUrl: `https://www.twitch.tv/${TWITCH_CHANNEL}/clips`,
   telegramUrl: 'https://t.me/mcmotoroller',
   year: new Date().getFullYear()
 }
