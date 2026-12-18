@@ -14,33 +14,87 @@ import { buildSearchEntry, searchTier } from '../utils/searchMatch'
 const ALL_CATEGORIES = 'all'
 const stores = new Map()
 
-function statusRank(item, catalog) {
-  const options = catalog.statusOptions ?? []
-  const index = options.findIndex((option) => option.value === (item.status || 'completed'))
-  return index === -1 ? options.length : index
+/**
+ * Направление сортировки по умолчанию для каждого порядка.
+ *
+ * У дат и оценки «естественно» сначала новые и высокие, у названия — по
+ * алфавиту, у статуса — по порядку в `statusOptions` (пройдено → брошено).
+ * Кнопка направления в панели переворачивает этот порядок, а смена самой
+ * сортировки возвращает направление к естественному: выбрав «По названию»
+ * после перевёрнутой «По оценке», пользователь ждёт обычный алфавит.
+ */
+export function naturalSortDir(sortBy) {
+  return sortBy === 'title' || sortBy === 'status' ? 'asc' : 'desc'
 }
 
 function createSorters(catalog) {
-  function byRecent(a, b) {
-    const byDate = String(b.finishedAt || '').localeCompare(String(a.finishedAt || ''))
-    if (byDate) return byDate
-    return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
+  const statusOptions = catalog.statusOptions ?? []
+
+  function statusRank(item) {
+    const index = statusOptions.findIndex(
+      (option) => option.value === (item.status || 'completed')
+    )
+    return index === -1 ? statusOptions.length : index
   }
 
-  function byCreated(a, b) {
-    const byDate = String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
-    if (byDate) return byDate
-    return byRecent(a, b)
+  /**
+   * Сравнение по дате: в естественном порядке новые сверху, reverse — старые.
+   * Запись без даты остаётся в конце при любом направлении: пустое значение
+   * не «самое старое» и не «самое новое», ему не место в начале списка.
+   */
+  function byDate(a, b, field, reverse) {
+    const left = String(a[field] || '')
+    const right = String(b[field] || '')
+    if (!left || !right) return left === right ? 0 : left ? -1 : 1
+    const order = right.localeCompare(left)
+    return reverse ? -order : order
+  }
+
+  function byRecent(a, b, reverse) {
+    return byDate(a, b, 'finishedAt', reverse) || byDate(a, b, 'updatedAt', reverse)
+  }
+
+  function byCreated(a, b, reverse) {
+    return byDate(a, b, 'createdAt', reverse) || byRecent(a, b, reverse)
+  }
+
+  function byStatus(a, b, reverse) {
+    const left = statusRank(a)
+    const right = statusRank(b)
+    const knownLeft = left < statusOptions.length
+    const knownRight = right < statusOptions.length
+    // Неизвестный статус не переворачиваем: он всегда в конце.
+    if (!knownLeft || !knownRight) {
+      if (knownLeft === knownRight) return byRecent(a, b, reverse)
+      return knownLeft ? -1 : 1
+    }
+    const order = left - right
+    return (reverse ? -order : order) || byRecent(a, b, reverse)
   }
 
   return {
     added: byCreated,
     recent: byRecent,
-    rating: (a, b) => b.rating - a.rating || byRecent(a, b),
-    title: (a, b) => a.title.localeCompare(b.title, 'ru'),
-    status: (a, b) =>
-      statusRank(a, catalog) - statusRank(b, catalog) || byRecent(a, b)
+    rating: (a, b, reverse) => {
+      const order = b.rating - a.rating
+      return (reverse ? -order : order) || byRecent(a, b, reverse)
+    },
+    title: (a, b, reverse) => {
+      const order = a.title.localeCompare(b.title, 'ru')
+      return reverse ? -order : order
+    },
+    status: byStatus
   }
+}
+
+/**
+ * Компаратор выбранной сортировки с учётом направления: компараторы выше
+ * заданы в естественном порядке, обратное направление переворачивает их.
+ */
+function directedSorter(sorters, sortBy, sortDir) {
+  const sorter = sorters[sortBy] ?? sorters.recent
+  const reverse = sortDir !== naturalSortDir(sortBy)
+  return (a, b) => sorter(a, b, reverse)
 }
 
 /**
@@ -48,9 +102,9 @@ function createSorters(catalog) {
  * Нужна страницам, которые строят подборку из своего пула записей
  * (например, лента «Рядом по подборке» на карточке).
  */
-export function sortCatalogItems(items, sortBy, catalog) {
+export function sortCatalogItems(items, sortBy, catalog, sortDir = naturalSortDir(sortBy)) {
   const sorters = createSorters(catalog)
-  return [...items].sort(sorters[sortBy] ?? sorters.recent)
+  return [...items].sort(directedSorter(sorters, sortBy, sortDir))
 }
 
 function createStore(catalog) {
@@ -65,10 +119,31 @@ function createStore(catalog) {
 
   const search = ref('')
   const sortBy = ref('added')
+  // Направление сортировки: естественное для выбранного порядка, кнопка
+  // в панели фильтров его переворачивает.
+  const sortDir = ref(naturalSortDir('added'))
   // Фильтр категории пока скрыт в интерфейсе, но логика общая для каталогов
   const category = ref(ALL_CATEGORIES)
 
   const sorters = createSorters(catalog)
+
+  /**
+   * Сортировка для селекта: смена порядка возвращает направление к
+   * естественному для него. Отдельным сеттером, а не watch — контекст из
+   * адреса (`applyCatalogContext`) ставит sortBy и sortDir парой, и отложенный
+   * наблюдатель перетёр бы пришедшее из ссылки направление.
+   */
+  const sortByModel = computed({
+    get: () => sortBy.value,
+    set: (value) => {
+      sortBy.value = value
+      sortDir.value = naturalSortDir(value)
+    }
+  })
+
+  function toggleSortDir() {
+    sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
+  }
 
   // Номер последнего запроса: медленный ответ не должен перетирать свежий.
   let requestId = 0
@@ -116,7 +191,7 @@ function createStore(catalog) {
 
   const filteredItems = computed(() => {
     const query = search.value.trim()
-    const sorter = sorters[sortBy.value] ?? sorters.recent
+    const sorter = directedSorter(sorters, sortBy.value, sortDir.value)
     const matched = []
 
     for (const item of publishedItems.value) {
@@ -133,7 +208,8 @@ function createStore(catalog) {
     }
 
     // При поиске выше точные совпадения, ниже транслит и нечёткие слова;
-    // внутри группы — выбранная сортировка. Без запроса всех уровень 0.
+    // внутри группы — выбранная сортировка (с учётом направления), а сами
+    // группы точности направление не переворачивает. Без запроса всех уровень 0.
     return matched
       .sort((a, b) => a.tier - b.tier || sorter(a.item, b.item))
       .map(({ item }) => item)
@@ -165,7 +241,7 @@ function createStore(catalog) {
   function resetFilters() {
     search.value = ''
     category.value = ALL_CATEGORIES
-    sortBy.value = 'added'
+    sortByModel.value = 'added'
   }
 
   function findBySlug(slug) {
@@ -226,6 +302,9 @@ function createStore(catalog) {
     error,
     search,
     sortBy,
+    sortByModel,
+    sortDir,
+    toggleSortDir,
     category,
     categories,
     publishedItems,

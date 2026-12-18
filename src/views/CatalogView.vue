@@ -33,6 +33,7 @@ const {
   stats,
   search,
   sortBy,
+  sortDir,
   loading,
   loaded,
   error,
@@ -95,7 +96,11 @@ watch(
 // Тем же контекстом делятся ссылки карточек — иначе лента «Рядом по подборке»
 // на странице записи не узнает, в каком порядке показывать соседей.
 const detailContext = computed(() =>
-  catalogContextQuery({ search: search.value, sortBy: sortBy.value })
+  catalogContextQuery({
+    search: search.value,
+    sortBy: sortBy.value,
+    sortDir: sortDir.value
+  })
 )
 
 const CONTEXT_SYNC_DELAY = 250
@@ -178,19 +183,35 @@ function scheduleScrollToResults() {
 
 /** Контекст пришёл из адреса (F5, «Назад», прямая ссылка) — прокрутку не трогаем. */
 function contextMatchesUrl() {
-  const next = catalogContextQuery({ search: search.value, sortBy: sortBy.value })
+  const next = catalogContextQuery({
+    search: search.value,
+    sortBy: sortBy.value,
+    sortDir: sortDir.value
+  })
   const sort = typeof route.query.sort === 'string' ? route.query.sort : ''
   const q = typeof route.query.q === 'string' ? route.query.q : ''
-  return (next.sort ?? '') === sort && (next.q ?? '') === q
+  const dir = typeof route.query.dir === 'string' ? route.query.dir : ''
+  return (next.sort ?? '') === sort && (next.q ?? '') === q && (next.dir ?? '') === dir
 }
 
 function writeContext() {
-  const next = catalogContextQuery({ search: search.value, sortBy: sortBy.value })
+  const next = catalogContextQuery({
+    search: search.value,
+    sortBy: sortBy.value,
+    sortDir: sortDir.value
+  })
   const current = route.query
   const currentSort = typeof current.sort === 'string' ? current.sort : ''
   const currentQ = typeof current.q === 'string' ? current.q : ''
+  const currentDir = typeof current.dir === 'string' ? current.dir : ''
 
-  if (currentSort === (next.sort ?? '') && currentQ === (next.q ?? '')) return
+  if (
+    currentSort === (next.sort ?? '') &&
+    currentQ === (next.q ?? '') &&
+    currentDir === (next.dir ?? '')
+  ) {
+    return
+  }
 
   router
     .replace({
@@ -205,7 +226,7 @@ function writeContext() {
 
 // Поиск набирается посимвольно — не дёргаем роутер на каждую букву. Прокрутка
 // нужна только от действий пользователя: контекст из адреса уже стоит на месте.
-watch([search, sortBy], () => {
+watch([search, sortBy, sortDir], () => {
   if (!contextMatchesUrl()) {
     // Позицию запоминаем только для первого события серии (быстрый набор):
     // следующие символы приходят, когда страница уже перестроилась.

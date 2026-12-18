@@ -11,8 +11,14 @@ const props = defineProps({
   catalog: { type: Object, required: true }
 })
 
-const { search, sortBy } = useCatalog(props.catalog)
+const { search, sortByModel, sortDir, toggleSortDir } = useCatalog(props.catalog)
 const sortOptions = computed(() => catalogSortOptions(props.catalog))
+
+// Подпись кнопки описывает действие: в естественном порядке предлагаем
+// перевернуть список, в перевёрнутом — вернуть обычный.
+const sortDirLabel = computed(() =>
+  sortDir.value === 'desc' ? 'Сортировать по возрастанию' : 'Сортировать по убыванию'
+)
 
 const searchInput = ref(null)
 useTypeToSearch(searchInput, search)
@@ -49,14 +55,24 @@ function onSearchEscape(event) {
       </button>
     </span>
 
-    <Select
-      v-model="sortBy"
-      :options="sortOptions"
-      option-label="label"
-      option-value="value"
-      aria-label="Сортировка"
-      class="toolbar__select"
-    />
+    <span class="toolbar__sort">
+      <Select
+        v-model="sortByModel"
+        :options="sortOptions"
+        option-label="label"
+        option-value="value"
+        aria-label="Сортировка"
+        class="toolbar__select"
+      />
+      <button
+        type="button"
+        class="toolbar__dir"
+        :aria-label="sortDirLabel"
+        @click="toggleSortDir"
+      >
+        <i class="pi pi-sort-alt" aria-hidden="true" />
+      </button>
+    </span>
 
     <div v-if="$slots.actions" class="toolbar__actions">
       <slot name="actions" />
@@ -71,9 +87,19 @@ function onSearchEscape(event) {
   z-index: 40;
   display: flex;
   align-items: center;
-  gap: 12px;
+  /* Горизонтальный шаг 8px — как внутри блока кнопок действий: иконка
+     направления, переключатель вида и «+» стоят на равном расстоянии друг от
+     друга и от селекта. Вертикальный остаётся 12px: на узких экранах строки
+     поиска и контролов не слипаются. */
+  gap: 12px 8px;
   padding: 12px;
-  flex-wrap: wrap;
+  /* Строка не переносится: с переносом панель скакала между одной и двумя
+     строками на промежуточных ширинах (поиск и селект сжимаются, а перенос
+     решает сумма базисов, поэтому одна и та же раскладка то влезала, то нет).
+     Поиск и селект тянутся и сжимаются до своих минимальных ширин, поэтому на
+     ≥641px панель всегда в одну строку. В столбик она складывается один раз —
+     на ≤640px. */
+  flex-wrap: nowrap;
 }
 
 .toolbar__search {
@@ -82,7 +108,10 @@ function onSearchEscape(event) {
   max-width: 460px;
   display: flex;
   align-items: center;
-  min-width: 0;
+  /* Пол в 140px, а не 0: при сжатии (узкий экран, владелец с кнопкой «+»)
+     поиск остаётся полем, а не точкой. Сумма минимумов строки (140 + 140 +
+     36 + 118 + 8×3 = 458px) помещается уже с 641px, поэтому переполнения нет. */
+  min-width: 140px;
 }
 
 .toolbar__search > i.pi-search {
@@ -136,13 +165,66 @@ function onSearchEscape(event) {
   line-height: 1;
 }
 
-/* Ширина не зависит от выбранной подписи: иначе длинное значение
+/* Селект сортировки и кнопка направления — один блок: кнопка всегда стоит
+   справа от селекта и не отрывается от него при переносе строки.
+   Ширина селекта не зависит от выбранной подписи: иначе длинное значение
    («По статусу прохождения») растягивает селект и ломает строку тулбара.
-   Контент шире базиса обрезается многоточием в .p-select-label. */
-.toolbar__select {
-  flex: 0 1 264px;
+   Контент шире базиса обрезается многоточием в .p-select-label.
+   Зазор 8px — тот же шаг, что между кнопками действий: кнопка без рамки,
+   поэтому её иконка отступает от края селекта на половину своей площади клика
+   и визуальный зазор совпадает с зазором до переключателя вида. */
+.toolbar__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 auto;
   min-width: 0;
   margin-inline-start: auto;
+}
+
+/* width дублирует flex-basis: у обёртки ширина по содержимому, и без явной
+   ширины селект схлопывается до подписи, а кнопка уезжает от базиса. */
+.toolbar__select {
+  flex: 0 1 264px;
+  width: 264px;
+  min-width: 140px;
+}
+
+/* Кнопка направления — просто иконка без рамки и фона, как «×» очистки поиска
+   в этой же панели: не спорит по весу с селектом и не добавляет рядом с
+   переключателем вида (36px) ещё одну высоту. Площадь клика 36×36, поэтому
+   подложка при наведении круглая. Иконка pi-sort-alt нейтральна — что
+   произойдёт по клику, подсказывает подпись (aria-label), тултипа нет. */
+.toolbar__dir {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--app-text-muted);
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.toolbar__dir:hover {
+  background: var(--app-accent-soft);
+  color: var(--app-text);
+}
+
+.toolbar__dir:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+
+.toolbar__dir .pi {
+  font-size: 0.95rem;
+  line-height: 1;
 }
 
 .toolbar__actions {
@@ -171,33 +253,33 @@ function onSearchEscape(event) {
   text-overflow: ellipsis;
 }
 
-/* Пока панель ещё не перестроилась в столбик, поиск и сортировка сжимаются
-   сильнее: поиск, селект и кнопки остаются в одной строке уже с ~640px,
-   вместо того чтобы кнопки падали на пустую вторую строку. Порог 760px, а не
-   740: с резервом под скроллбар (`scrollbar-gutter`) десктопные базисы
-   перестают помещаться в строку уже с ~751px */
-@media (max-width: 760px) {
-  .toolbar__search {
-    flex: 1 1 180px;
-  }
-
-  .toolbar__select {
-    flex: 0 1 220px;
-  }
-}
-
+/* Единственная перестройка панели: поиск уходит на свою строку во всю ширину,
+   под ним — селект с кнопкой направления и кнопки вида. */
 @media (max-width: 640px) {
+  .toolbar {
+    flex-wrap: wrap;
+  }
+
   .toolbar__search {
     flex-basis: 100%;
     max-width: none;
+    /* Строка поиска занимает всю ширину, пол в 140px здесь не нужен */
+    min-width: 0;
   }
 
-  .toolbar__select {
-    /* basis 0, а не auto: ширина строки не зависит от длины подписи,
-       поэтому селект и переключатель вида всегда остаются в одной строке */
+  /* basis 0, а не auto: ширина строки не зависит от длины подписи,
+     поэтому селект с кнопкой направления и переключатель вида всегда
+     остаются в одной строке */
+  .toolbar__sort {
     flex: 1 1 0;
     min-width: 0;
     margin-inline-start: 0;
+  }
+
+  .toolbar__select {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
   }
 
   .toolbar__actions {

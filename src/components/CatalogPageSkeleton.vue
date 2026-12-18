@@ -33,7 +33,10 @@ const catalog = getCatalog(props.catalogKey)
 
       <div class="toolbar surface" aria-hidden="true">
         <Skeleton class="toolbar__search" height="var(--control-h)" border-radius="12px" />
-        <Skeleton class="toolbar__select" height="var(--control-h)" border-radius="12px" />
+        <div class="toolbar__sort">
+          <Skeleton class="toolbar__select" height="var(--control-h)" border-radius="12px" />
+          <span class="toolbar__dir" />
+        </div>
       </div>
 
       <div class="results-head">
@@ -92,20 +95,43 @@ const catalog = getCatalog(props.catalogKey)
 .toolbar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
+  /* Как в CatalogToolbar.vue: на ≥641px строка одна, панель не скачет между
+     одной и двумя строками; в столбик складывается один раз — на ≤640px */
+  flex-wrap: nowrap;
+  gap: 12px 8px;
   padding: 12px;
 }
 
 .toolbar__search {
   flex: 1 1 260px;
   max-width: 460px;
+  min-width: 140px;
 }
 
-.toolbar__select {
-  flex: 0 1 264px;
+.toolbar__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 auto;
   min-width: 0;
   margin-inline-start: auto;
+}
+
+/* width дублирует flex-basis: у обёртки ширина по содержимому */
+.toolbar__select {
+  flex: 0 1 264px;
+  width: 264px;
+  min-width: 140px;
+}
+
+/* Кнопка направления — иконка без рамки и фона, поэтому заглушке нечего
+   рисовать: она только держит её место (36×36, как площадь клика), чтобы
+   при загрузке селект не прыгал на её ширину */
+.toolbar__dir {
+  display: block;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
 }
 
 .results-head {
@@ -123,16 +149,6 @@ const catalog = getCatalog(props.catalogKey)
   /* Как у CatalogStats.vue: последняя нечётная плитка занимает всю строку */
   .stats > .stat:last-child:nth-child(odd) {
     grid-column: 1 / -1;
-  }
-}
-
-@media (max-width: 760px) {
-  .toolbar__search {
-    flex: 1 1 180px;
-  }
-
-  .toolbar__select {
-    flex: 0 1 220px;
   }
 }
 
@@ -155,15 +171,26 @@ const catalog = getCatalog(props.catalogKey)
     height: calc(1.25rem * 1.1);
   }
 
+  .toolbar {
+    flex-wrap: wrap;
+  }
+
   .toolbar__search {
     flex-basis: 100%;
     max-width: none;
+    min-width: 0;
   }
 
-  .toolbar__select {
+  .toolbar__sort {
     flex: 1 1 0;
     min-width: 0;
     margin-inline-start: 0;
+  }
+
+  .toolbar__select {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
   }
 }
 </style>

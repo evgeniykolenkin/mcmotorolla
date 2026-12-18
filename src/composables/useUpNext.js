@@ -18,7 +18,7 @@ function readValue(value) {
 }
 
 export function useUpNext(catalog, current) {
-  const { publishedItems, filteredItems, search, sortBy } = useCatalog(catalog)
+  const { publishedItems, filteredItems, search, sortBy, sortDir } = useCatalog(catalog)
 
   const item = computed(() => readValue(current) ?? null)
 
@@ -37,7 +37,10 @@ export function useUpNext(catalog, current) {
     const value = item.value
     if (!value?.published) return []
 
-    return matched.value ?? sortCatalogItems(publishedItems.value, sortBy.value, catalog)
+    return (
+      matched.value ??
+      sortCatalogItems(publishedItems.value, sortBy.value, catalog, sortDir.value)
+    )
   })
 
   // Кольцо подборки: текущая запись и все остальные по порядку, по кругу.
@@ -65,13 +68,18 @@ export function useUpNext(catalog, current) {
   const linkContext = computed(() =>
     catalogContextQuery({
       search: matched.value ? search.value : '',
-      sortBy: sortBy.value
+      sortBy: sortBy.value,
+      sortDir: sortDir.value
     })
   )
 
   const allLink = computed(() => ({
     name: catalog.routes.list,
-    query: catalogContextQuery({ search: search.value, sortBy: sortBy.value })
+    query: catalogContextQuery({
+      search: search.value,
+      sortBy: sortBy.value,
+      sortDir: sortDir.value
+    })
   }))
 
   return { entries, subtitle, linkContext, allLink }
