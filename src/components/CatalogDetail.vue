@@ -14,7 +14,7 @@ const props = defineProps({
   // Публикация идёт через родителя — здесь только состояние кнопки.
   publishing: { type: Boolean, default: false }
 })
-const emit = defineEmits(['edit', 'delete', 'publish', 'unpublish'])
+const emit = defineEmits(['edit', 'delete', 'publish', 'unpublish', 'clips'])
 
 const { isOwner } = useAuth()
 
@@ -110,6 +110,13 @@ const initials = computed(() =>
             @click="emit('unpublish', item)"
           />
           <Button
+            label="Клипы"
+            icon="pi pi-video"
+            size="small"
+            outlined
+            @click="emit('clips', item)"
+          />
+          <Button
             label="Редактировать"
             icon="pi pi-pencil"
             size="small"
@@ -130,6 +137,10 @@ const initials = computed(() =>
       <div class="detail__rating">
         <RatingBadge :rating="item.rating" size="lg" />
         <span class="detail__tone" :class="`tone-${tone.tone}`">{{ tone.label }}</span>
+        <!-- Слот строки рейтинга (кнопка плеера клипов): пока помещается —
+             стоит рядом с оценкой, а развёрнутый или не влезший блок
+             переносится на следующую строку — до метаданных -->
+        <slot name="after-rating" />
       </div>
 
       <div class="detail__meta">
@@ -277,6 +288,9 @@ const initials = computed(() =>
   display: flex;
   align-items: center;
   gap: 14px;
+  /* Развёрнутый блок из слота (карточка плеера клипов) шире остатка строки —
+     переносится под оценку, но остаётся выше метаданных */
+  flex-wrap: wrap;
 }
 
 .detail__tone {

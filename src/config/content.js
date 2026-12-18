@@ -54,6 +54,9 @@ export const contentDefaults = {
     bgUrl: '',
     bgPosition: DEFAULT_HERO_BG_POSITION
   },
+  // Клипы страниц записей: объект { [id записи]: [ссылки на клипы] }.
+  // Ключи приходят из настроек как itemClips.<id>, дефолт — ни у кого клипов нет.
+  itemClips: {},
   footer: {
     text: `${site.nickname} · дневник игр и фильмов`
   },
@@ -108,6 +111,10 @@ export const BUTTON_COLORS = [
 export const MAX_EXTRA_BUTTONS = 4
 // Больше восьми клипов в hero не нужно: список ручной, а плеер один
 export const MAX_HERO_CLIPS = 8
+// Клипы на странице игры/фильма: свой список у каждой записи, но поменьше
+export const MAX_ITEM_CLIPS = 5
+// Ключи настроек клипов записей: itemClips.<id записи>
+export const ITEM_CLIPS_PREFIX = 'itemClips.'
 
 /**
  * Положение фона главной — это значение CSS object-position в процентах.
@@ -180,9 +187,10 @@ export function normalizeExtraButtons(value) {
 
 /**
  * Ссылки на клипы Twitch из JSON: только валидные, без дублей, не больше
- * MAX_HERO_CLIPS. Храним канонический адрес clips.twitch.tv/<slug>.
+ * limit (по умолчанию MAX_HERO_CLIPS). Храним канонический адрес clips.twitch.tv/<slug>.
  */
-export function normalizeHeroClips(value) {
+export function normalizeHeroClips(value, limit = MAX_HERO_CLIPS) {
+  const max = Math.max(1, Number(limit) || MAX_HERO_CLIPS)
   const list = Array.isArray(value) ? value : []
   const seen = new Set()
   const result = []
@@ -193,10 +201,15 @@ export function normalizeHeroClips(value) {
 
     seen.add(slug)
     result.push(clipPageUrl(slug))
-    if (result.length >= MAX_HERO_CLIPS) break
+    if (result.length >= max) break
   }
 
   return result
+}
+
+/** Ссылки на клипы страницы записи: тот же формат, лимит поменьше. */
+export function normalizeItemClips(value) {
+  return normalizeHeroClips(value, MAX_ITEM_CLIPS)
 }
 
 /**
@@ -342,6 +355,16 @@ export function applyOverrides(overrides = {}, defaults = contentDefaults) {
         setByPath(result, key, JSON_NORMALIZERS[key](JSON.parse(String(rawValue ?? ''))))
       } catch {
         // оставляем дефолт (пустой список)
+      }
+      continue
+    }
+
+    // Клипы страницы записи: itemClips.<id>, тот же JSON-массив ссылок
+    if (key.startsWith(ITEM_CLIPS_PREFIX)) {
+      try {
+        setByPath(result, key, normalizeItemClips(JSON.parse(String(rawValue ?? ''))))
+      } catch {
+        // битый JSON — оставляем пустой список
       }
       continue
     }

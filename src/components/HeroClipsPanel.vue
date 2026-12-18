@@ -4,27 +4,43 @@ import HeroClips from './HeroClips.vue'
 import { useClipsPanel } from '../composables/useClipsPanel'
 
 /**
- * Карточка клипов, которую на широком экране можно открепить от hero.
+ * Карточка клипов, которую на широком экране можно открепить от hero и
+ * свернуть в кнопку «Плеер клипов».
  *
  * По умолчанию карточка стоит на своём месте в потоке (как раньше). Кнопка
  * с канцелярской кнопкой отрывает её от колонки hero: карточка уезжает в
  * <body> через Teleport (из hero её иначе режет overflow: hidden) и дальше
  * живёт в position: fixed — перетаскивается за шапку по всему окну и
  * остаётся на месте при прокрутке. Кнопка со свёртыванием прячет карточку
- * целиком (плеер Twitch при этом не грузится) — на её месте в правом верхнем
- * углу hero появляется кнопка «Плеер клипов» (её рисует CatalogHero: у
- * владельца — слева от «Фон»/«Клипы», у остальных — одна в том же углу).
- * Откреплённая карточка видна сама, кнопки для неё нет; раскладка hero при
- * этом не меняется — статистика под ней не прыгает.
+ * целиком (плеер Twitch при этом не грузится) — на её месте появляется
+ * кнопка «Плеер клипов». На главной её рисует CatalogHero в правом верхнем
+ * углу hero (у владельца — слева от «Фон»/«Клипы», у остальных — одна в том
+ * же углу); на страницах записей — сам компонент (showChip) прямо на месте
+ * карточки. Откреплённая карточка видна сама, кнопки для неё нет; раскладка
+ * hero при этом не меняется — статистика под ней не прыгает.
  *
- * Ниже 1100px (canDetach = false) фича выключена: карточка и так стоит под
- * hero во всю ширину контейнера. Состояние при этом не теряется — при
- * расширении окна плавающая карточка возвращается на своё место.
+ * Пока карточка стоит в потоке (не свёрнута и не плавает), на корне висит
+ * класс clips-panel--inline: по нему родитель отличает развёрнутую карточку
+ * от кнопки «Плеер клипов» и сам решает, какую ширину ей дать.
+ *
+ * Ниже 1100px (canDetach = false) открепление выключено: карточка и так
+ * стоит под hero во всю ширину контейнера. Состояние при этом не теряется —
+ * при расширении окна плавающая карточка возвращается на своё место.
+ *
+ * Состояние (свёрнутость, открепление, позиция) — своё у каждого panelKey:
+ * 'hero' для главной и фильмов, 'item' для страниц игр и фильмов (там
+ * карточка по умолчанию свёрнута и сворачивание работает на любой ширине).
  */
 const props = defineProps({
   clips: { type: Array, default: () => [] },
   // Широкий экран: только там есть колонка hero, от которой можно открепить карточку
-  canDetach: { type: Boolean, default: false }
+  canDetach: { type: Boolean, default: false },
+  // Пространство состояний виджета: 'hero' или 'item'
+  panelKey: { type: String, default: 'hero' },
+  // Сворачивание в кнопку «Плеер клипов»; по умолчанию — там же, где открепление
+  canCollapse: { type: Boolean, default: null },
+  // Рисовать кнопку «Плеер клипов» самому (на главной её рисует CatalogHero)
+  showChip: { type: Boolean, default: false }
 })
 
 // Зазор между плавающей карточкой и краями окна, px
@@ -32,7 +48,7 @@ const EDGE = 8
 // Сдвиг мыши, после которого нажатие на шапку считается перетаскиванием, px
 const DRAG_THRESHOLD = 3
 
-const { panel, detach, pin, collapse, setPosition } = useClipsPanel()
+const { panel, detach, pin, collapse, expand, setPosition } = useClipsPanel(props.panelKey)
 
 const root = ref(null)
 const box = ref(null)
@@ -50,7 +66,12 @@ const hasClips = computed(() => items.value.length > 0)
 
 // Всё, что про открепление, имеет смысл только на широком экране
 const detached = computed(() => props.canDetach && panel.detached)
-const collapsed = computed(() => props.canDetach && panel.collapsed)
+// Сворачивание задаётся отдельно: на главной — вместе с откреплением, на
+// странице записи включено всегда, даже на узком экране
+const canCollapse = computed(() =>
+  props.canCollapse === null ? props.canDetach : props.canCollapse
+)
+const collapsed = computed(() => canCollapse.value && panel.collapsed)
 const floating = computed(() => hasClips.value && detached.value && !collapsed.value)
 
 /**
@@ -182,7 +203,26 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="hasClips" ref="root" class="clips-panel">
+  <div
+    v-if="hasClips"
+    ref="root"
+    class="clips-panel"
+    :class="{ 'clips-panel--inline': !collapsed && !floating }"
+  >
+    <!-- Кнопка «Плеер клипов» на месте свёрнутой карточки: на главной её
+         рисует CatalogHero в углу hero, на страницах записей — сам виджет -->
+    <button
+      v-if="showChip && collapsed"
+      type="button"
+      class="clips-chip"
+      aria-label="Развернуть плеер клипов"
+      title="Развернуть"
+      @click="expand"
+    >
+      <i class="pi pi-video" aria-hidden="true" />
+      <span>Плеер клипов</span>
+    </button>
+
     <!-- В потоке карточка рендерится здесь (Teleport выключен), плавающая — в body -->
     <Teleport to="body" :disabled="!floating">
       <div
@@ -198,8 +238,9 @@ onBeforeUnmount(() => {
         @pointerdown="onPointerDown"
       >
         <HeroClips :clips="items" :floating="floating">
-          <template v-if="canDetach" #actions>
+          <template v-if="canDetach || canCollapse" #actions>
             <button
+              v-if="canDetach"
               type="button"
               class="clips-panel__ctrl"
               :class="{ 'clips-panel__ctrl--active': !detached }"
@@ -210,6 +251,7 @@ onBeforeUnmount(() => {
               <i class="pi pi-thumbtack" aria-hidden="true" />
             </button>
             <button
+              v-if="canCollapse"
               type="button"
               class="clips-panel__ctrl"
               aria-label="Свернуть плеер клипов"
@@ -307,9 +349,46 @@ onBeforeUnmount(() => {
   color: var(--app-accent);
 }
 
+/* Кнопка «Плеер клипов» на месте свёрнутой карточки (страницы записей):
+   маленькая плашка по ширине подписи вместо большой карточки */
+.clips-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 14px 18px;
+  border: 1px solid var(--app-border);
+  border-radius: calc(var(--app-radius) + 2px);
+  background: color-mix(in srgb, var(--app-surface) 82%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--app-shadow);
+  color: var(--app-text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.clips-chip:hover,
+.clips-chip:focus-visible {
+  border-color: var(--app-accent);
+  color: var(--app-accent);
+}
+
+.clips-chip i {
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--app-accent);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .clips-panel__ctrl {
-    transition: color 0.15s ease, background 0.15s ease;
+  .clips-panel__ctrl,
+  .clips-chip {
+    transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
   }
 }
 </style>

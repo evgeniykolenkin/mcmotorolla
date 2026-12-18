@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
@@ -10,10 +10,15 @@ import CatalogDetail from '../components/CatalogDetail.vue'
 import CatalogUpNext from '../components/CatalogUpNext.vue'
 import CommentsSection from '../components/CommentsSection.vue'
 import EmptyState from '../components/EmptyState.vue'
+import HeroClipsPanel from '../components/HeroClipsPanel.vue'
+import HeroClipsDialog from '../components/HeroClipsDialog.vue'
+import { ITEM_CLIPS_PREFIX, MAX_ITEM_CLIPS } from '../config/content'
 import { getCatalog } from '../config/catalogs'
 import { useCatalog } from '../composables/useCatalog'
 import { useAuth } from '../composables/useAuth'
+import { useSiteContent } from '../composables/useSiteContent'
 import { applyCatalogContext } from '../utils/catalogContext'
+import { parseTwitchClipUrl } from '../utils/twitch'
 import { commentsAvailable } from '../services/commentsRepository'
 
 // Форма нужна только владельцу и только по кнопке — грузим отдельным чанком,
@@ -42,6 +47,7 @@ const {
   publishingId
 } = useCatalog(catalog)
 const { isOwner } = useAuth()
+const { content, reset: resetContent } = useSiteContent()
 
 // Контекст из ссылки («/games/elden-ring?sort=rating») должен примениться до
 // расчёта ленты «Рядом по подборке»: соседей выбираем в том же порядке.
@@ -56,8 +62,46 @@ const slug = computed(() => String(route.params.slug ?? ''))
 const item = computed(() => findBySlug(slug.value))
 const formVisible = ref(false)
 const editing = ref(null)
+const clipsDialog = ref(false)
 
-onMounted(ensureLoaded)
+/**
+ * Клипы страницы записи: у каждой игры/фильма свой список ссылок
+ * (настройка itemClips.<id>). В настройках хранятся ссылки, плееру нужны
+ * slug-и. Пустой список — виджета на странице нет.
+ */
+const itemClipsKey = computed(() =>
+  item.value ? `${ITEM_CLIPS_PREFIX}${item.value.id}` : ''
+)
+const itemClips = computed(() => {
+  const id = item.value?.id
+  const list = id ? content.value.itemClips?.[id] : null
+  return (Array.isArray(list) ? list : []).map(parseTwitchClipUrl).filter(Boolean)
+})
+const hasItemClips = computed(() => itemClips.value.length > 0)
+
+/**
+ * Где живёт карточка клипов записи. С 1100px (тот же порог, что у hero)
+ * её можно открепить и таскать по окну; ниже карточка в потоке — только
+ * разворачивается из кнопки «Плеер клипов» на всю ширину колонки.
+ */
+const clipsBreakpoint = '(min-width: 1100px)'
+const isWide = ref(typeof window !== 'undefined' ? window.matchMedia(clipsBreakpoint).matches : true)
+let clipsMedia = null
+
+function onClipsBreakpoint(event) {
+  isWide.value = event.matches
+}
+
+onMounted(() => {
+  ensureLoaded()
+  clipsMedia = window.matchMedia(clipsBreakpoint)
+  isWide.value = clipsMedia.matches
+  clipsMedia.addEventListener('change', onClipsBreakpoint)
+})
+
+onBeforeUnmount(() => {
+  clipsMedia?.removeEventListener('change', onClipsBreakpoint)
+})
 
 watch(
   [item, error, loaded],
@@ -97,6 +141,28 @@ function goBack() {
 function openEdit() {
   editing.value = item.value
   formVisible.value = true
+}
+
+function openClips() {
+  if (!item.value) return
+  clipsDialog.value = true
+}
+
+function onClipsSaved(count) {
+  if (!count) {
+    toast.add({ severity: 'info', summary: 'Клипы убраны', life: 2600 })
+    return
+  }
+  toast.add({
+    severity: 'success',
+    summary: 'Клипы сохранены',
+    detail: `Клипов на странице: ${count}`,
+    life: 2600
+  })
+}
+
+function onClipsCleared() {
+  toast.add({ severity: 'info', summary: 'Клипы убраны', life: 2600 })
 }
 
 function onSaved(saved) {
@@ -185,6 +251,13 @@ function askDelete() {
     acceptProps: { label: 'Удалить', severity: 'danger' },
     accept: async () => {
       await remove(target.id)
+      // Клипы записи больше не нужны: чистим ключ, чтобы не копить сирот.
+      // Ошибка чистки не должна мешать удалению — запись уже удалена.
+      try {
+        await resetContent(`${ITEM_CLIPS_PREFIX}${target.id}`)
+      } catch {
+        /* настройки недоступны — сирота останется, на удаление не влияет */
+      }
       toast.add({
         severity: 'success',
         summary: catalog.form.deleted,
@@ -250,6 +323,7 @@ function askDelete() {
           :publishing="publishingId === item.id"
           @edit="openEdit"
           @delete="askDelete"
+          @clips="openClips"
           @publish="askPublish"
           @unpublish="askUnpublish"
         >
@@ -263,6 +337,22 @@ function askDelete() {
               severity="secondary"
               class="back"
               @click="goBack"
+            />
+          </template>
+
+          <!-- Клипы Twitch записи: в строке рейтинга — кнопка «Плеер клипов»,
+               разворот — карточка на своей строке между рейтингом и
+               метаданными, выше вердикта и рецензии. Открепление и
+               перетаскивание — только на широком экране, как в hero. -->
+          <template #after-rating>
+            <HeroClipsPanel
+              v-if="hasItemClips && (item.published || isOwner)"
+              class="detail-clips"
+              :clips="itemClips"
+              panel-key="item"
+              :can-detach="isWide"
+              can-collapse
+              show-chip
             />
           </template>
 
@@ -320,6 +410,15 @@ function askDelete() {
       :item="editing"
       @saved="onSaved"
     />
+
+    <HeroClipsDialog
+      v-if="isOwner && item"
+      v-model="clipsDialog"
+      :content-key="itemClipsKey"
+      :limit="MAX_ITEM_CLIPS"
+      @saved="onClipsSaved"
+      @cleared="onClipsCleared"
+    />
   </div>
 </template>
 
@@ -369,6 +468,20 @@ function askDelete() {
 /* Ровно столько занимает секция комментариев без списка */
 .detail-skeleton__comments {
   min-height: var(--detail-comments-height);
+}
+
+/* Виджет клипов записи живёт в строке рейтинга: свёрнутая кнопка «Плеер
+   клипов» стоит рядом с оценкой (ширина по подписи), а развёрнутая карточка
+   (класс clips-panel--inline из HeroClipsPanel) занимает собственную строку
+   между рейтингом и метаданными. Ширину карточки (560 px, как в hero)
+   ограничивает сама .clips — flex-basis 100% нужен, чтобы она не встала
+   сбоку от оценки на широкой колонке. */
+.detail-clips {
+  width: auto;
+}
+
+.detail-clips.clips-panel--inline {
+  flex: 1 1 100%;
 }
 
 @media (max-width: 820px) {

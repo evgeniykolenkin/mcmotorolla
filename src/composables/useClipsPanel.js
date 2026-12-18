@@ -4,68 +4,103 @@ import { reactive } from 'vue'
  * Состояние карточки Twitch-клипов, которое живёт дольше страницы.
  *
  * Сворачивание и открепление — это про окно браузера, а не про каталог:
- * настройка общая для главной и фильмов и переживает перезагрузку, поэтому
- * лежит в localStorage (как тема и режим списка), а не в настройках сайта.
- * По умолчанию карточка закреплена в hero — ровно как раньше.
+ * настройка переживает перезагрузку, поэтому лежит в localStorage (как тема
+ * и режим списка), а не в настройках сайта.
+ *
+ * Сторов два, чтобы виджеты не мешали друг другу:
+ * - `hero` — главная и страница фильмов, карточка закреплена в hero (как раньше);
+ * - `item` — страницы игр и фильмов, карточка свёрнута в кнопку «Плеер клипов»
+ *   и разворачивается в поток под отзывом.
+ * Внутри каждого — свой ключ: старые настройки главной не теряются, а
+ * свёрнутость и позиция страниц записей общие для всех записей.
  */
-const STORAGE_KEY = 'mcmotorolla.clips-panel.v1'
-
-const state = reactive({
-  detached: false, // карточка плавает по окну вместо колонки hero
-  collapsed: false, // вместо карточки — кнопка «Плеер клипов»
-  x: null, // левый край плавающей карточки, px от левого края окна
-  y: null // верхний край плавающей карточки, px от верхнего края окна
-})
-
-function read() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null')
-    if (!saved || typeof saved !== 'object') return
-    state.detached = Boolean(saved.detached)
-    state.collapsed = Boolean(saved.collapsed)
-    state.x = Number.isFinite(saved.x) ? saved.x : null
-    state.y = Number.isFinite(saved.y) ? saved.y : null
-  } catch {
-    /* приватный режим или битый JSON — стартуем с закреплённой карточки */
+const PANEL_NAMESPACES = {
+  hero: {
+    key: 'mcmotorolla.clips-panel.v1',
+    defaults: { detached: false, collapsed: false }
+  },
+  item: {
+    key: 'mcmotorolla.clips-panel.item.v1',
+    defaults: { detached: false, collapsed: true }
   }
 }
 
-function write() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state }))
-  } catch {
-    /* приватный режим — просто не запоминаем */
+const DEFAULT_NAMESPACE = 'hero'
+const stores = new Map()
+
+function createStore(namespace) {
+  const config = PANEL_NAMESPACES[namespace] ?? PANEL_NAMESPACES[DEFAULT_NAMESPACE]
+  const state = reactive({
+    detached: config.defaults.detached, // карточка плавает по окну вместо колонки
+    collapsed: config.defaults.collapsed, // вместо карточки — кнопка «Плеер клипов»
+    x: null, // левый край плавающей карточки, px от левого края окна
+    y: null // верхний край плавающей карточки, px от верхнего края окна
+  })
+
+  function read() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(config.key) || 'null')
+      if (!saved || typeof saved !== 'object') return
+      state.detached = Boolean(saved.detached)
+      state.collapsed = Boolean(saved.collapsed)
+      state.x = Number.isFinite(saved.x) ? saved.x : null
+      state.y = Number.isFinite(saved.y) ? saved.y : null
+    } catch {
+      /* приватный режим или битый JSON — стартуем с дефолтов */
+    }
+  }
+
+  function write() {
+    try {
+      localStorage.setItem(config.key, JSON.stringify({ ...state }))
+    } catch {
+      /* приватный режим — просто не запоминаем */
+    }
+  }
+
+  read()
+
+  return {
+    state,
+    detach() {
+      state.detached = true
+      write()
+    },
+    pin() {
+      state.detached = false
+      write()
+    },
+    collapse() {
+      state.collapsed = true
+      write()
+    },
+    expand() {
+      state.collapsed = false
+      write()
+    },
+    setPosition(x, y) {
+      state.x = x
+      state.y = y
+      write()
+    }
   }
 }
 
-read()
+function storeFor(namespace) {
+  const name = PANEL_NAMESPACES[namespace] ? namespace : DEFAULT_NAMESPACE
+  if (!stores.has(name)) stores.set(name, createStore(name))
+  return stores.get(name)
+}
 
-export function useClipsPanel() {
-  function detach() {
-    state.detached = true
-    write()
+export function useClipsPanel(namespace = DEFAULT_NAMESPACE) {
+  const store = storeFor(namespace)
+
+  return {
+    panel: store.state,
+    detach: store.detach,
+    pin: store.pin,
+    collapse: store.collapse,
+    expand: store.expand,
+    setPosition: store.setPosition
   }
-
-  function pin() {
-    state.detached = false
-    write()
-  }
-
-  function collapse() {
-    state.collapsed = true
-    write()
-  }
-
-  function expand() {
-    state.collapsed = false
-    write()
-  }
-
-  function setPosition(x, y) {
-    state.x = x
-    state.y = y
-    write()
-  }
-
-  return { panel: state, detach, pin, collapse, expand, setPosition }
 }

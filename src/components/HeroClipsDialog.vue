@@ -7,25 +7,35 @@ import { useSiteContent } from "../composables/useSiteContent";
 import {
   HERO_BUTTONS_CONTENT_KEY,
   MAX_HERO_CLIPS,
+  getByPath,
   normalizeHeroClips,
 } from "../config/content";
 import { parseTwitchClipUrl } from "../utils/twitch";
 
 /**
- * Редактор списка Twitch-клипов для виджета в hero.
+ * Редактор списка Twitch-клипов для виджета.
  *
  * Владелец вставляет ссылки на клипы — по одной в строке. Список хранится
- * JSON-массивом в настройке `hero.clips` (как `hero.extraButtons`) и общий
- * для главной и страницы фильмов. Пустой список — виджета на сайте нет.
+ * JSON-массивом: `hero.clips` (общий для главной и страницы фильмов) или
+ * `itemClips.<id>` (свой у каждой игры/фильма). Ключ и лимит задаются
+ * пропсами. Пустой список — виджета на сайте нет.
  */
+const props = defineProps({
+  // Ключ настройки: 'hero.clips' или 'itemClips.<id записи>'
+  contentKey: { type: String, default: `${HERO_BUTTONS_CONTENT_KEY}.clips` },
+  // Сколько ссылок можно сохранить
+  limit: { type: Number, default: MAX_HERO_CLIPS },
+  // Заголовок окна
+  header: { type: String, default: "Ссылки на клипы" },
+});
+
 const visible = defineModel({ type: Boolean, default: false });
 const emit = defineEmits(["saved", "cleared"]);
 
 const { content, save, reset, saving } = useSiteContent();
 
-const clipsKey = `${HERO_BUTTONS_CONTENT_KEY}.clips`;
 const stored = computed(() => {
-  const list = content.value[HERO_BUTTONS_CONTENT_KEY]?.clips;
+  const list = getByPath(content.value, props.contentKey);
   return Array.isArray(list) ? list : [];
 });
 
@@ -63,8 +73,8 @@ const uniqueSlugs = computed(() => {
   return result;
 });
 
-const normalized = computed(() => normalizeHeroClips(parsed.value.valid));
-const overLimit = computed(() => uniqueSlugs.value.length > MAX_HERO_CLIPS);
+const normalized = computed(() => normalizeHeroClips(parsed.value.valid, props.limit));
+const overLimit = computed(() => uniqueSlugs.value.length > props.limit);
 
 function loadDraft() {
   error.value = "";
@@ -84,12 +94,12 @@ async function submit() {
     return;
   }
   if (overLimit.value) {
-    error.value = `Можно не больше ${MAX_HERO_CLIPS} клипов — сейчас ${uniqueSlugs.value.length}`;
+    error.value = `Можно не больше ${props.limit} клипов — сейчас ${uniqueSlugs.value.length}`;
     return;
   }
 
   try {
-    await save({ [clipsKey]: normalized.value });
+    await save({ [props.contentKey]: normalized.value });
     emit("saved", normalized.value.length);
     visible.value = false;
   } catch (err) {
@@ -101,7 +111,7 @@ async function clear() {
   error.value = "";
 
   try {
-    await reset(clipsKey);
+    await reset(props.contentKey);
     emit("cleared");
     visible.value = false;
   } catch (err) {
@@ -113,7 +123,7 @@ async function clear() {
 <template>
   <Dialog
     v-model:visible="visible"
-    header="Ссылки на клипы"
+    :header="header"
     modal
     :draggable="false"
     :dismissable-mask="!saving"
@@ -130,7 +140,7 @@ async function clear() {
           placeholder="https://clips.twitch.tv/…&#10;https://www.twitch.tv/mcmotorolla/clip/…"
         />
         <small class="muted">
-          По одной ссылке с новой строки, до {{ MAX_HERO_CLIPS }} штук.
+          По одной ссылке с новой строки, до {{ limit }} штук.
           Порядок строк = порядок в плеере.
         </small>
       </div>
@@ -141,10 +151,10 @@ async function clear() {
         </span>
         <span v-else-if="overLimit" class="clips-dialog__error">
           Выбрано {{ uniqueSlugs.length }} — можно не больше
-          {{ MAX_HERO_CLIPS }}
+          {{ limit }}
         </span>
         <span v-else class="muted">
-          Распознано клипов: {{ uniqueSlugs.length }} из {{ MAX_HERO_CLIPS }}
+          Распознано клипов: {{ uniqueSlugs.length }} из {{ limit }}
         </span>
       </div>
 
