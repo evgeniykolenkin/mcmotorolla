@@ -227,15 +227,18 @@ function next() {
         <i class="pi pi-chevron-right" aria-hidden="true" />
       </button>
 
-      <!-- Ссылка на Twitch всегда одна и прижата к правому краю -->
+      <!-- Ссылка на Twitch всегда одна и прижата к правому краю: с подписью,
+           а не одной иконкой — по тултипу не все понимают, что это «открыть
+           текущий клип» -->
       <a
         class="clips__nav clips__nav--link"
         :href="currentUrl"
         target="_blank"
         rel="noopener"
-        aria-label="Открыть клип на Twitch"
-        title="Открыть клип на Twitch"
+        aria-label="Открыть этот клип на Twitch"
+        title="Открыть этот клип на Twitch"
       >
+        <span>Этот клип</span>
         <i class="pi pi-external-link" aria-hidden="true" />
       </a>
     </footer>
@@ -397,9 +400,23 @@ function next() {
   color: var(--app-accent);
 }
 
+/* Ссылка на текущий клип: не круглая иконка, а пилюля с подписью «Этот клип»,
+   чтобы назначение кнопки читалось без тултипа */
 .clips__nav--link {
   margin-left: auto;
+  width: auto;
+  gap: 6px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
   color: var(--app-text-muted);
+}
+
+.clips__nav--link i {
+  font-size: 0.72rem;
+  line-height: 1;
 }
 
 .clips__dots {

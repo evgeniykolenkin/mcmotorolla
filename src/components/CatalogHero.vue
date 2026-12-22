@@ -119,12 +119,16 @@ const clipsButtonLabel = computed(() =>
 
 /**
  * Кнопка «Плеер клипов» в правом верхнем углу hero (панель .hero__tools):
- * показывается, только когда карточка свёрнута целиком, и одинаково у всех —
- * гость видит там одну эту кнопку, у владельца рядом добавляются «Фон»/«Клипы».
- * Откреплённая карточка видна сама, кнопка ей не нужна.
+ * показывается, только когда закреплённая в hero карточка свёрнута целиком,
+ * и одинаково у всех — гость видит там одну эту кнопку, у владельца рядом
+ * добавляются «Фон»/«Клипы». У откреплённой карточки кнопки в углу нет:
+ * её свёрнутая плашка остаётся на месте карточки поверх страницы (её рисует
+ * HeroClipsPanel), а пин возвращает карточку в hero.
  */
 const { panel: clipsPanel, expand: expandClips } = useClipsPanel()
-const showClipsChip = computed(() => isWide.value && hasClips.value && clipsPanel.collapsed)
+const showClipsChip = computed(
+  () => isWide.value && hasClips.value && clipsPanel.collapsed && !clipsPanel.detached
+)
 
 /**
  * Где живёт карточка клипов. С 1100px (тот же порог, что у двухколоночной
@@ -702,6 +706,7 @@ function onClipsCleared() {
   background: color-mix(in srgb, var(--app-surface) 78%, transparent);
   backdrop-filter: blur(10px);
   color: var(--app-text-muted);
+  font-family: inherit;
   font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;

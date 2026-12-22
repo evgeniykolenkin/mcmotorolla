@@ -12,12 +12,19 @@ import { useClipsPanel } from '../composables/useClipsPanel'
  * <body> через Teleport (из hero её иначе режет overflow: hidden) и дальше
  * живёт в position: fixed — перетаскивается за шапку по всему окну и
  * остаётся на месте при прокрутке. Кнопка со свёртыванием прячет карточку
- * целиком (плеер Twitch при этом не грузится) — на её месте появляется
- * кнопка «Плеер клипов». На главной её рисует CatalogHero в правом верхнем
- * углу hero (у владельца — слева от «Фон»/«Клипы», у остальных — одна в том
- * же углу); на страницах записей — сам компонент (showChip) прямо на месте
- * карточки. Откреплённая карточка видна сама, кнопки для неё нет; раскладка
- * hero при этом не меняется — статистика под ней не прыгает.
+ * целиком (плеер Twitch при этом не грузится). У закреплённой карточки на её
+ * месте появляется кнопка «Плеер клипов»: на главной её рисует CatalogHero
+ * в правом верхнем углу hero (у владельца — слева от «Фон»/«Клипы»,
+ * у остальных — одна в том же углу); на страницах записей — сам компонент
+ * (showChip) прямо на месте карточки. У откреплённой карточки свёртывание
+ * оставляет короткую плашку «Плеер клипов» на том же месте поверх страницы
+ * (floatingChip, тоже Teleport в body): после прокрутки страницы вниз она не
+ * улетает в hero, а остаётся на экране. Плашку, как и развёрнутую карточку,
+ * можно перетаскивать по окну (позиция у них общая), а клик по ней разворачивает
+ * карточку в эту же точку с прежними координатами; во время перетаскивания
+ * клик гасится, чтобы плашка не развернулась вместо переноса. Вернуть карточку
+ * в hero (на странице записи — в поток под рейтингом) можно пином в её шапке.
+ * Раскладка hero при этом не меняется — статистика под ней не прыгает.
  *
  * Пока карточка стоит в потоке (не свёрнута и не плавает), на корне висит
  * класс clips-panel--inline: по нему родитель отличает развёрнутую карточку
@@ -29,7 +36,7 @@ import { useClipsPanel } from '../composables/useClipsPanel'
  *
  * Состояние (свёрнутость, открепление, позиция) — своё у каждого panelKey:
  * 'hero' для главной и фильмов, 'item' для страниц игр и фильмов (там
- * карточка по умолчанию свёрнута и сворачивание работает на любой ширине).
+ * карточка по умолчанию развёрнута и сворачивание работает на любой ширине).
  */
 const props = defineProps({
   clips: { type: Array, default: () => [] },
@@ -60,6 +67,8 @@ const pos = ref({ x: 0, y: 0 })
 // Активное перетаскивание (объявлено до watch: он с immediate и зовёт endDrag)
 let drag = null
 let userSelect = ''
+// Плашку только что перетащили: следующий за pointerup click не разворачивает её
+let chipDragged = false
 
 const items = computed(() => (Array.isArray(props.clips) ? props.clips.filter(Boolean) : []))
 const hasClips = computed(() => items.value.length > 0)
@@ -73,6 +82,14 @@ const canCollapse = computed(() =>
 )
 const collapsed = computed(() => canCollapse.value && panel.collapsed)
 const floating = computed(() => hasClips.value && detached.value && !collapsed.value)
+/**
+ * Откреплённая карточка свёрнута: вместо неё на том же месте поверх страницы
+ * висит короткая кнопка «Плеер клипов» — её можно перетаскивать, а клик
+ * разворачивает карточку обратно в эту же точку. В hero её не возвращаем —
+ * иначе после прокрутки страницы вниз плашка «улетает» наверх, куда
+ * пользователь не смотрит.
+ */
+const floatingChip = computed(() => hasClips.value && detached.value && collapsed.value)
 
 /**
  * Прижимает левый верхний угол плавающей карточки к окну: за края её не
@@ -91,14 +108,16 @@ function clampPosition(x, y) {
 }
 
 watch(
-  floating,
-  async (value) => {
-    if (!value) {
+  [floating, floatingChip],
+  async ([card, chip]) => {
+    if (!card && !chip) {
       endDrag()
       return
     }
-    // Размеры плавающей карточки отличаются от колоночных, а сохранённая
-    // позиция могла остаться от окна другого размера — мерим после телепорта.
+    // Размеры плавающей карточки и плашки отличаются от колоночных, а
+    // сохранённая позиция могла остаться от окна другого размера — мерим
+    // после телепорта. До замера не показываем, чтобы не мелькало в углу.
+    ready.value = false
     await nextTick()
     let x = panel.x
     let y = panel.y
@@ -131,8 +150,11 @@ function onDetachToggle() {
 }
 
 function canStartDrag(event) {
-  if (!floating.value || event.button !== 0 || !event.isPrimary) return false
-  // Тянем только за шапку карточки, причём не за ссылки и кнопки в ней
+  if (event.button !== 0 || !event.isPrimary) return false
+  // Свёрнутая откреплённая плашка — сама ручка перетаскивания
+  if (floatingChip.value) return true
+  if (!floating.value) return false
+  // У развёрнутой карточки тянем только за шапку, причём не за ссылки и кнопки в ней
   if (!event.target.closest?.('.clips__head')) return false
   return !event.target.closest('a, button')
 }
@@ -150,8 +172,7 @@ function onPointerDown(event) {
     startY: event.clientY,
     moved: false
   }
-  // Захват указателя: движение мыши над iframe Twitch иначе уходит в плеер
-  element.setPointerCapture?.(event.pointerId)
+  chipDragged = false
   window.addEventListener('pointermove', onPointerMove)
   window.addEventListener('pointerup', endDrag)
   window.addEventListener('pointercancel', endDrag)
@@ -164,6 +185,10 @@ function onPointerMove(event) {
     if (shift < DRAG_THRESHOLD) return
     drag.moved = true
     dragging.value = true
+    // Захват указателя берём только когда началось движение: движение мыши
+    // над iframe Twitch иначе уходит в плеер, а при простом клике по плашке
+    // захват отобрал бы click у кнопки «развернуть»
+    box.value?.setPointerCapture?.(drag.pointerId)
     // Пока тянем — не выделяем текст страницы под курсором
     userSelect = document.body.style.userSelect
     document.body.style.userSelect = 'none'
@@ -186,11 +211,29 @@ function endDrag(event) {
   window.removeEventListener('pointerup', endDrag)
   window.removeEventListener('pointercancel', endDrag)
   // Позицию запоминаем в конце перетаскивания, а не на каждом кадре
-  if (moved) setPosition(pos.value.x, pos.value.y)
+  if (moved) {
+    setPosition(pos.value.x, pos.value.y)
+    // Плашку отпустили после переноса: не даём следующему click её развернуть
+    if (floatingChip.value) {
+      chipDragged = true
+      setTimeout(() => {
+        chipDragged = false
+      }, 0)
+    }
+  }
+}
+
+/** Клик по плашке: после перетаскивания игнорируется, иначе разворачивает карточку на месте. */
+function onChipClick() {
+  if (chipDragged) {
+    chipDragged = false
+    return
+  }
+  expand()
 }
 
 function onResize() {
-  if (!floating.value) return
+  if (!floating.value && !floatingChip.value) return
   pos.value = clampPosition(pos.value.x, pos.value.y)
 }
 
@@ -210,9 +253,11 @@ onBeforeUnmount(() => {
     :class="{ 'clips-panel--inline': !collapsed && !floating }"
   >
     <!-- Кнопка «Плеер клипов» на месте свёрнутой карточки: на главной её
-         рисует CatalogHero в углу hero, на страницах записей — сам виджет -->
+         рисует CatalogHero в углу hero, на страницах записей — сам виджет.
+         У откреплённой карточки её нет: плашка остаётся на месте карточки
+         поверх страницы (floatingChip ниже) -->
     <button
-      v-if="showChip && collapsed"
+      v-if="showChip && collapsed && !floatingChip"
       type="button"
       class="clips-chip"
       aria-label="Развернуть плеер клипов"
@@ -223,8 +268,35 @@ onBeforeUnmount(() => {
       <span>Плеер клипов</span>
     </button>
 
-    <!-- В потоке карточка рендерится здесь (Teleport выключен), плавающая — в body -->
-    <Teleport to="body" :disabled="!floating">
+    <!-- В потоке карточка рендерится здесь (Teleport выключен), плавающая — в body;
+         откреплённая свёрнутая карточка тоже живёт в body — на своём месте -->
+    <Teleport to="body" :disabled="!floating && !floatingChip">
+      <!-- Откреплённая свёрнутая карточка: короткая кнопка «Плеер клипов» на
+           прежнем месте — клик разворачивает карточку в эту же точку,
+           перетаскивание мышью переносит саму плашку -->
+      <div
+        v-if="floatingChip"
+        ref="box"
+        class="clips-panel__box clips-panel__box--floating clips-panel__box--chip"
+        :class="{
+          'clips-panel__box--ready': ready,
+          'clips-panel__box--dragging': dragging
+        }"
+        :style="{ left: `${pos.x}px`, top: `${pos.y}px` }"
+        @pointerdown="onPointerDown"
+      >
+        <button
+          type="button"
+          class="clips-chip clips-chip--floating"
+          aria-label="Развернуть плеер клипов"
+          title="Развернуть"
+          @click="onChipClick"
+        >
+          <i class="pi pi-expand" aria-hidden="true" />
+          <span>Плеер клипов</span>
+        </button>
+      </div>
+
       <div
         v-if="!collapsed"
         ref="box"
@@ -295,6 +367,11 @@ onBeforeUnmount(() => {
   visibility: hidden;
 }
 
+/* Свёрнутая плашка занимает не колонку hero, а только свою подпись */
+.clips-panel__box--floating.clips-panel__box--chip {
+  width: fit-content;
+}
+
 .clips-panel__box--floating :deep(.clips) {
   max-width: none;
   box-shadow: var(--app-shadow), 0 22px 55px -22px rgba(0, 0, 0, 0.55);
@@ -350,39 +427,57 @@ onBeforeUnmount(() => {
 }
 
 /* Кнопка «Плеер клипов» на месте свёрнутой карточки (страницы записей):
-   маленькая плашка по ширине подписи вместо большой карточки */
+   маленькая плашка по ширине подписи вместо большой карточки. Стиль — ровно
+   как у кнопок «Фон»/«Клипы» в углу hero (.hero__tool в CatalogHero.vue):
+   та же пилюля, приглушённый текст, иконка в цвет текста, а не акцентом */
 .clips-chip {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   width: fit-content;
   max-width: 100%;
-  padding: 14px 18px;
+  padding: 6px 12px;
   border: 1px solid var(--app-border);
-  border-radius: calc(var(--app-radius) + 2px);
-  background: color-mix(in srgb, var(--app-surface) 82%, transparent);
-  backdrop-filter: blur(12px);
-  box-shadow: var(--app-shadow);
-  color: var(--app-text);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--app-surface) 78%, transparent);
+  backdrop-filter: blur(10px);
+  color: var(--app-text-muted);
   font: inherit;
-  font-size: 0.9rem;
+  font-size: 0.78rem;
   font-weight: 600;
   line-height: 1.2;
   cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease;
+  transition: color 0.15s ease, border-color 0.15s ease;
 }
 
 .clips-chip:hover,
 .clips-chip:focus-visible {
+  color: var(--app-text);
   border-color: var(--app-accent);
-  color: var(--app-accent);
 }
 
+/* Иконка как у кнопок в hero: тот же размер (--app-btn-icon) и тот же цвет,
+   что у подписи (наследуется от кнопки) */
 .clips-chip i {
-  font-size: 1rem;
+  font-size: var(--app-btn-icon);
   line-height: 1;
-  color: var(--app-accent);
+}
+
+/* Свёрнутая откреплённая карточка: та же кнопка «Плеер клипов» по стилю, но
+   поверх страницы — тень поглубже, и её можно перетаскивать по окну */
+.clips-chip--floating {
+  cursor: grab;
+  box-shadow: var(--app-shadow), 0 18px 42px -20px rgba(0, 0, 0, 0.55);
+}
+
+.clips-chip--floating:active {
+  cursor: grabbing;
+}
+
+/* Пока плашку тянут: курсор «схватил» и на кнопке внутри */
+.clips-panel__box--dragging .clips-chip {
+  cursor: grabbing;
 }
 
 @media (prefers-reduced-motion: reduce) {
