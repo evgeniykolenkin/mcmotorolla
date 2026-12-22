@@ -6,8 +6,10 @@ import ConfirmDialog from 'primevue/confirmdialog'
 import { useConfirm } from 'primevue/useconfirm'
 import AppHeader from './components/AppHeader.vue'
 import EditableText from './components/EditableText.vue'
+import NewYearSnowfall from './components/NewYearSnowfall.vue'
 import { useSiteContent } from './composables/useSiteContent'
 import { useAuth } from './composables/useAuth'
+import { useNewYearMood } from './composables/useNewYearMood'
 import { useGames } from './composables/useGames'
 import { useMovies } from './composables/useMovies'
 import { ensureMoviesAvailability, useMoviesAvailability } from './composables/useMoviesAvailability'
@@ -19,6 +21,7 @@ const { ensureLoaded } = useSiteContent()
 ensureLoaded()
 
 const { isOwner } = useAuth()
+const { isNewYearMoodEnabled } = useNewYearMood()
 const { refresh: refreshGames } = useGames()
 const { refresh: refreshMovies } = useMovies()
 const { available: moviesAvailable } = useMoviesAvailability()
@@ -107,6 +110,8 @@ watch(isOwner, (owner) => {
         </div>
       </div>
     </footer>
+
+    <NewYearSnowfall v-if="isNewYearMoodEnabled" />
 
     <Toast position="bottom-right" />
     <!-- Обычный диалог подтверждения не должен перетаскиваться: иначе

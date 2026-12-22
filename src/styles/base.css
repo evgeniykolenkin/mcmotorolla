@@ -19,6 +19,8 @@
   --app-border: color-mix(in srgb, var(--app-accent) 8%, rgba(24, 16, 48, 0.06));
   --app-text: #1b1526;
   --app-text-muted: #665e78;
+  /* Снежинки новогоднего настроения: на светлом фоне — приглушённый сине-серый */
+  --app-snow: #7f8ca8;
   --app-accent-soft: color-mix(in srgb, var(--app-accent) 12%, transparent);
   --app-radius: 18px;
   --app-shadow: 0 18px 40px -28px rgba(30, 12, 70, 0.45);
@@ -161,6 +163,7 @@ html.p-dark {
   --app-border: color-mix(in srgb, var(--app-accent) 8%, rgba(255, 255, 255, 0.06));
   --app-text: #eeeaf7;
   --app-text-muted: #9d96b0;
+  --app-snow: #ffffff;
   --app-accent-soft: color-mix(in srgb, var(--app-accent) 18%, transparent);
   --app-shadow: 0 18px 40px -28px rgba(0, 0, 0, 0.85);
 

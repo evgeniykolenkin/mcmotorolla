@@ -1,0 +1,10 @@
+<svg width="64" height="46" viewBox="0 0 64 46" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Колпак: конус, загнутый влево к помпону -->
+  <path d="M55 33C53 22 44 11 31 6.5c-9-3-17-.5-21 6.5-1.5 2.5-1 5.5 1.5 7.5 2.5 2 5.5 1.5 5.5 5.5V33H55Z" fill="#E0363A"/>
+  <!-- Блик по правой (верхней) стороне конуса -->
+  <path d="M48.5 28.5C47 20.5 42 13.5 34.5 10" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".28"/>
+  <!-- Меховая опушка -->
+  <rect x="11" y="30.5" width="48" height="12" rx="6" fill="#fff" stroke="#D5DFEC" stroke-width="1"/>
+  <!-- Помпон -->
+  <circle cx="9.5" cy="12.5" r="7" fill="#fff" stroke="#D5DFEC" stroke-width="1"/>
+</svg>

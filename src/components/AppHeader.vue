@@ -6,8 +6,11 @@ import Drawer from 'primevue/drawer'
 import BrandAvatar from './BrandAvatar.vue'
 import CommentBell from './CommentBell.vue'
 import ImageEditDialog from './ImageEditDialog.vue'
+import NewYearGarland from './NewYearGarland.vue'
+import NewYearTreeButton from './NewYearTreeButton.vue'
 import { site } from '../config/site'
 import { useAuth } from '../composables/useAuth'
+import { useNewYearMood } from '../composables/useNewYearMood'
 import { useTheme } from '../composables/useTheme'
 import { useSiteContent } from '../composables/useSiteContent'
 import { useCommentNotifications } from '../composables/useCommentNotifications'
@@ -17,6 +20,8 @@ const router = useRouter()
 const route = useRoute()
 const { isOwner } = useAuth()
 const { isDark, toggleTheme } = useTheme()
+const { isNewYearMoodAvailable, isNewYearMoodEnabled, isGarlandEnabled, toggleGarland } =
+  useNewYearMood()
 const { content, ensureLoaded, pending } = useSiteContent()
 const {
   start: startCommentNotifications,
@@ -61,7 +66,13 @@ const mobileOpen = ref(false)
 const burgerRef = ref(null)
 const restoreFocus = ref(true)
 
+// Тот же порог, что у CSS: до 820px навигация и часть кнопок уезжают в
+// бургер-меню. Кнопка-ёлочка тоже: в тесной мобильной шапке ей негде стоять
+const desktopBreakpoint = '(min-width: 821px)'
 let desktopMedia = null
+const isDesktop = ref(
+  typeof window !== 'undefined' ? window.matchMedia(desktopBreakpoint).matches : true
+)
 
 const themeIcon = computed(() => (isDark.value ? 'pi pi-sun' : 'pi pi-moon'))
 const themeLabel = computed(() => (isDark.value ? 'Светлая тема' : 'Тёмная тема'))
@@ -101,16 +112,23 @@ function onDrawerAfterHide() {
     return
   }
 
-  if (window.matchMedia('(max-width: 820px)').matches) {
+  if (!isDesktop.value) {
     burgerRef.value?.$el?.focus()
   }
 }
 
 function onDesktopBreakpoint(event) {
+  isDesktop.value = event.matches
+
   if (event.matches && mobileOpen.value) {
     restoreFocus.value = false
     mobileOpen.value = false
   }
+}
+
+// Ёлочку нажали в меню: закрываем его, чтобы сразу увидеть снег и гирлянду
+function onMoodToggle() {
+  mobileOpen.value = false
 }
 
 watch(
@@ -124,7 +142,8 @@ watch(
 )
 
 onMounted(() => {
-  desktopMedia = window.matchMedia('(min-width: 821px)')
+  desktopMedia = window.matchMedia(desktopBreakpoint)
+  isDesktop.value = desktopMedia.matches
   desktopMedia.addEventListener('change', onDesktopBreakpoint)
 })
 
@@ -138,7 +157,17 @@ onBeforeUnmount(() => {
     <div class="container header-inner">
       <div class="brand-wrap">
         <RouterLink :to="{ name: 'games' }" class="brand" aria-label="На главную">
-          <BrandAvatar :src="content.brand.avatarUrl" :alt="site.nickname" :loading="pending" />
+          <span class="brand__avatar">
+            <BrandAvatar :src="content.brand.avatarUrl" :alt="site.nickname" :loading="pending" />
+            <img
+              v-if="isNewYearMoodEnabled"
+              class="brand__hat"
+              src="/images/newyear/santa-hat.svg?v=2"
+              alt=""
+              aria-hidden="true"
+              draggable="false"
+            />
+          </span>
           <span class="brand__name">{{ site.nickname }}</span>
         </RouterLink>
 
@@ -192,8 +221,8 @@ onBeforeUnmount(() => {
         </nav>
 
         <div class="header-controls">
+          <NewYearTreeButton v-if="isNewYearMoodAvailable && isDesktop" />
           <Button
-            v-tooltip.bottom="themeLabel"
             :icon="themeIcon"
             :aria-label="themeLabel"
             text
@@ -240,6 +269,12 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
+
+    <NewYearGarland
+      v-if="isNewYearMoodEnabled"
+      :lit="isGarlandEnabled"
+      @toggle="toggleGarland"
+    />
 
     <Drawer
       v-model:visible="mobileOpen"
@@ -292,6 +327,12 @@ onBeforeUnmount(() => {
           <i :class="accountIcon" aria-hidden="true" />
           <span>{{ accountLabel }}</span>
         </button>
+
+        <template v-if="isNewYearMoodAvailable && !isDesktop">
+          <div class="mobile-nav__divider" />
+          <p class="mobile-nav__eyebrow">Новый год</p>
+          <NewYearTreeButton label="Новогоднее настроение" @click="onMoodToggle" />
+        </template>
       </nav>
     </Drawer>
   </header>
@@ -322,6 +363,14 @@ onBeforeUnmount(() => {
   gap: 12px;
   min-width: 0;
   --avatar-size: 60px;
+  /* Сколько места до левого края экрана: паддинг .container (24px, на ≤640px — 16px) */
+  --hat-left-space: 24px;
+}
+
+@media (max-width: 640px) {
+  .brand-wrap {
+    --hat-left-space: 16px;
+  }
 }
 
 .brand {
@@ -335,6 +384,39 @@ onBeforeUnmount(() => {
 
 .brand:hover .brand__name {
   color: var(--app-accent);
+}
+
+.brand__avatar {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+/* Колпак Санты надет на верхний левый угол аватарки: опушка идёт по диагонали
+   скругления угла, помпон свисает влево. Появляется вместе с новогодним настроением */
+.brand__hat {
+  position: absolute;
+  /* Верх колпака выступает над аватаркой на 0.178 её размера; если в шапке
+     сверху остаётся меньше (шапка 64px при аватарке 60px), сдвигаем колпак вниз */
+  top: max(
+    calc(var(--avatar-size, 60px) * -0.304),
+    calc(var(--avatar-size, 60px) * -0.178 - (var(--app-header-height, 76px) - var(--avatar-size, 60px)) / 2)
+  );
+  /* Слева колпак выступает на 0.0976 размера аватарки; если до края экрана
+     остаётся меньше (паддинг контейнера 16px), придвигаем колпак к аватарке */
+  left: max(
+    calc(var(--avatar-size, 60px) * -0.279),
+    calc(var(--avatar-size, 60px) * 0.0976 - var(--hat-left-space, 24px) + 2px)
+  );
+  width: calc(var(--avatar-size, 60px) * 0.84);
+  height: auto;
+  /* Точка вращения — середина меховой опушки в SVG (35, 36.5 из 64×46) */
+  transform: rotate(-40deg);
+  transform-origin: 54.6875% 79.3478%;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.3));
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
 }
 
 .brand-wrap__edit {
