@@ -689,7 +689,9 @@ function onClipsCleared() {
 .hero__tools {
   position: absolute;
   top: 12px;
-  right: 14px;
+  /* По тому же отступу, что и контент: правый край кнопок совпадает с правым
+     краем карточек/текста, а не выглядывает за них к бортику hero */
+  right: var(--hero-pad-x);
   z-index: 2;
   display: flex;
   align-items: center;

@@ -15,7 +15,7 @@ const SNOWFALL_CONFIG = {
   flakesPerColumn: 4,
   fallDuration: { min: 9, max: 18 },
   maxDelay: 18,
-  drift: { min: 16, max: 48 },
+  drift: { min: 32, max: 96 },
   opacity: { min: 0.35, max: 0.8 },
   scale: { min: 0.8, max: 1.35 },
   rotation: { min: 120, max: 360 },

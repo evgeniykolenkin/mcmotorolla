@@ -878,7 +878,7 @@ onBeforeUnmount(() => {
 .new-year-garland--off .new-year-garland__bulb-svg {
   animation: none;
   filter: grayscale(1) brightness(0.82);
-  opacity: 0.62;
+  opacity: 0.4;
 }
 
 .new-year-garland__bulb-svg {
