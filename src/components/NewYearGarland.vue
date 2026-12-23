@@ -153,6 +153,7 @@ let cordSwaySpeed = 0
 let cordMoveTime = 0
 
 const root = ref(null)
+const cord = ref(null)
 const width = ref(0)
 const effectiveWidth = computed(() => (width.value > 0 ? width.value : FALLBACK_WIDTH))
 const bulbs = computed(() => createGarlandBulbs(effectiveWidth.value, config.value))
@@ -370,7 +371,15 @@ function cordGeometry() {
     maxLength,
     bottomRoom: Math.max(0, viewportHeight - ballRadius - rootRect.top),
     roomLeft: Math.max(0, attachX - ballRadius - rootRect.left),
-    roomRight: Math.max(0, rootRect.right - ballRadius - attachX)
+    roomRight: Math.max(0, rootRect.right - ballRadius - attachX),
+    // Наклон ограничивает не шарик, а вся кнопка шнурка: она шире шарика и
+    // поворачивается вокруг верхней кромки, поэтому её нижний угол уходит вбок
+    // дальше шарика. Ширину берём у самой кнопки — CSS и расчёт не разъедутся
+    cordHalfWidth: cord.value?.offsetWidth ? cord.value.offsetWidth / 2 : ballRadius,
+    // Сколько места от точки крепления до краёв полосы — тот же запас, только
+    // без вычета радиуса шарика: его тратит крен кнопки
+    boxRoomLeft: attachX - rootRect.left,
+    boxRoomRight: rootRect.right - attachX
   }
 
   return cordGeometryCache
@@ -397,20 +406,36 @@ function cordMaxRadius(sway) {
   return radius
 }
 
-// Пределы шнурка при текущих оттяжке и наклоне: шарик остаётся на экране, а
-// ниточка не заваливается дальше CORD_MAX_SWAY. Положительный наклон уводит
-// шарик влево — так же, как CSS-поворот в `--cord-sway`.
+// Пределы шнурка при текущих оттяжке и наклоне: шарик и кнопка вокруг него
+// остаются на экране, а ниточка не заваливается дальше CORD_MAX_SWAY.
+// Положительный наклон уводит шарик влево — так же, как CSS-поворот в
+// `--cord-sway`.
 function cordBounds(pull, sway) {
   const geometry = cordGeometry()
-  const { cordLength } = config.value
+  const { cordLength, cordBallSize } = config.value
   const radius = Math.max(cordLength + pull, 1)
   const sideLimit = (room) =>
     Math.min(CORD_MAX_SWAY, Math.asin(clamp(room / radius, 0, 1)) / DEG_TO_RAD)
+  // Кнопка шнурка (хит-зона вокруг ниточки и шарика) — прямоугольник
+  // cordHalfWidth × height: поворачиваясь вокруг верхней кромки, её нижний угол
+  // уходит вбок на cordHalfWidth·cos|θ| + height·sin|θ|, то есть дальше шарика.
+  // У правого края окна кнопка стоит вплотную, поэтому такой крен раньше
+  // вылезал за экран и на время маятника (до полусекунды) рождал на странице
+  // горизонтальный скролл. Ищем предел честно: cordHalfWidth·cos θ +
+  // height·sin θ = room — это R·sin(θ + turn) = room, где R = √(a² + h²),
+  // turn = atan2(a, h). Если места хватает на весь размах — предел общий
+  const height = cordLength + pull + cordBallSize / 2
+  const reach = Math.hypot(geometry.cordHalfWidth, height)
+  const turn = Math.atan2(geometry.cordHalfWidth, height)
+  const boxLimit = (room) =>
+    room >= reach
+      ? CORD_MAX_SWAY
+      : Math.max(0, (Math.asin(clamp(room / reach, 0, 1)) - turn) / DEG_TO_RAD)
 
   return {
     maxPull: Math.max(0, cordMaxRadius(sway) - cordLength),
-    minSway: -sideLimit(geometry.roomRight),
-    maxSway: sideLimit(geometry.roomLeft)
+    minSway: -Math.min(sideLimit(geometry.roomRight), boxLimit(geometry.boxRoomRight)),
+    maxSway: Math.min(sideLimit(geometry.roomLeft), boxLimit(geometry.boxRoomLeft))
   }
 }
 
@@ -776,6 +801,7 @@ onBeforeUnmount(() => {
     </span>
 
     <button
+      ref="cord"
       type="button"
       class="new-year-garland__cord"
       :class="{ 'new-year-garland__cord--off': !isLit }"
