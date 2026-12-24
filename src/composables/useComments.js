@@ -40,7 +40,7 @@ export function useComments(targetType, targetId) {
 
   function requireRepository() {
     if (!commentsRepository) {
-      throw new Error('Комментарии доступны только с Supabase')
+      throw new Error('Комментарии сейчас недоступны')
     }
     return commentsRepository
   }
@@ -63,7 +63,7 @@ export function useComments(targetType, targetId) {
     if (!currentId.value) return
     const repo = commentsRepository
     if (!repo) {
-      error.value = 'Комментарии доступны только с Supabase'
+      error.value = 'Комментарии сейчас недоступны'
       return
     }
     const request = ++requestId
@@ -99,7 +99,7 @@ export function useComments(targetType, targetId) {
     if (!currentId.value || loadingMore.value || !hasMore.value) return
     const repo = commentsRepository
     if (!repo) {
-      error.value = 'Комментарии доступны только с Supabase'
+      error.value = 'Комментарии сейчас недоступны'
       return
     }
     loadingMore.value = true

@@ -84,7 +84,7 @@ async function submit() {
       />
 
       <Message v-if="isLocalBackend" severity="secondary" :closable="false" size="small">
-        Локальный режим: Supabase не настроен, записи сохраняются только в этом браузере.
+        Локальный режим: база данных не подключена, записи сохраняются только в этом браузере.
         Пароль по умолчанию «admin», меняется в <code>.env.local</code>
         (VITE_OWNER_PASSWORD).
       </Message>

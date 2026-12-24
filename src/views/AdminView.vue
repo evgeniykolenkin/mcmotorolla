@@ -124,7 +124,7 @@ async function doSignOut() {
         <Message v-if="isLocalBackend" severity="secondary" :closable="false">
           Локальный режим: записи хранятся только в этом браузере (localStorage)
           и не видны посетителям. Задайте VITE_SUPABASE_URL и
-          VITE_SUPABASE_ANON_KEY, чтобы включить Supabase.
+          VITE_SUPABASE_ANON_KEY, чтобы подключить базу данных.
         </Message>
 
         <div class="admin-toolbar">
@@ -160,7 +160,7 @@ async function doSignOut() {
           :closable="false"
         >
           Таблица movies ещё не создана — выполните supabase/0006_movies.sql.
-          Вкладка открыта для проверки, но сохранить фильм в Supabase пока
+          Вкладка открыта для проверки, но сохранить фильм в базе данных пока
           нельзя.
         </Message>
 

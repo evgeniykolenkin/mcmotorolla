@@ -109,10 +109,10 @@ export const BUTTON_COLORS = [
 ]
 
 export const MAX_EXTRA_BUTTONS = 4
-// Больше восьми клипов в hero не нужно: список ручной, а плеер один
-export const MAX_HERO_CLIPS = 8
+// Клипы в hero: список ручной, а плеер один — пятнадцати хватает с запасом
+export const MAX_HERO_CLIPS = 15
 // Клипы на странице игры/фильма: свой список у каждой записи, но поменьше
-export const MAX_ITEM_CLIPS = 5
+export const MAX_ITEM_CLIPS = 10
 // Ключи настроек клипов записей: itemClips.<id записи>
 export const ITEM_CLIPS_PREFIX = 'itemClips.'
 
@@ -188,6 +188,8 @@ export function normalizeExtraButtons(value) {
 /**
  * Ссылки на клипы Twitch из JSON: только валидные, без дублей, не больше
  * limit (по умолчанию MAX_HERO_CLIPS). Храним канонический адрес clips.twitch.tv/<slug>.
+ * Разбор мягкий (parseTwitchClipUrl): голый slug принимается только здесь, при
+ * чтении старых настроек, — редактор требует полную ссылку.
  */
 export function normalizeHeroClips(value, limit = MAX_HERO_CLIPS) {
   const max = Math.max(1, Number(limit) || MAX_HERO_CLIPS)

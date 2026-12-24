@@ -34,14 +34,14 @@ function translateAuthError(error) {
 
   if (/Invalid login credentials/i.test(message)) return 'Неверный email или пароль'
   if (/Email not confirmed/i.test(message)) {
-    return 'Email не подтверждён: включите Auto Confirm User у пользователя в Supabase'
+    return 'Email не подтверждён: включите Auto Confirm User у пользователя в панели базы данных'
   }
   if (/Email logins are disabled/i.test(message)) {
-    return 'Вход по email выключен в Supabase → Authentication → Providers'
+    return 'Вход по email выключен в панели базы данных → Authentication → Providers'
   }
   if (/rate limit|too many/i.test(message)) return 'Слишком много попыток, попробуйте позже'
   if (/Failed to fetch|NetworkError|Load failed/i.test(message)) {
-    return 'Нет связи с Supabase — проверьте интернет'
+    return 'Нет связи с базой данных — проверьте интернет'
   }
 
   return message || 'Не удалось войти'

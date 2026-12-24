@@ -15,17 +15,17 @@ function toError(error) {
   }
   if (/relation .* does not exist|Could not find the table|schema cache/i.test(message)) {
     return new Error(
-      'В Supabase нет таблицы настроек — выполните supabase/0003_site_settings_and_media.sql'
+      'В базе данных нет таблицы настроек — выполните supabase/0003_site_settings_and_media.sql'
     )
   }
   if (/JWT|token is expired|session/i.test(message)) {
     return new Error('Сессия истекла — войдите заново')
   }
   if (/Failed to fetch|NetworkError|Load failed/i.test(message)) {
-    return new Error('Нет связи с Supabase — проверьте интернет')
+    return new Error('Нет связи с базой данных — проверьте интернет')
   }
 
-  return new Error(message || 'Ошибка Supabase')
+  return new Error(message || 'Ошибка базы данных')
 }
 
 /** Плоский объект { 'hero.title': '…' } — удобно мержить с дефолтами. */

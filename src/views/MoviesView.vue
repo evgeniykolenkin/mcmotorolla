@@ -25,7 +25,7 @@ onMounted(ensureMoviesAvailability)
       <EmptyState
         icon="pi pi-video"
         title="Раздел фильмов недоступен"
-        text="Проверьте, что в Supabase применена миграция supabase/0006_movies.sql."
+        text="Проверьте, что в базе данных применена миграция supabase/0006_movies.sql."
       />
     </div>
   </div>

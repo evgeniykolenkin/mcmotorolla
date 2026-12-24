@@ -31,7 +31,7 @@ function toError(error) {
     return new Error('Нет прав на загрузку: войдите как владелец')
   }
   if (/bucket not found/i.test(message)) {
-    return new Error('В Supabase нет бакета media — выполните supabase/0003_site_settings_and_media.sql')
+    return new Error('Хранилище картинок не настроено — выполните supabase/0003_site_settings_and_media.sql')
   }
   if (/maximum allowed size|payload too large|too large/i.test(message)) {
     return new Error('Файл слишком большой — выберите картинку поменьше')
@@ -40,7 +40,7 @@ function toError(error) {
     return new Error('Такой формат не поддерживается — нужен jpg, png или webp')
   }
   if (/Failed to fetch|NetworkError|Load failed/i.test(message)) {
-    return new Error('Нет связи с Supabase — проверьте интернет')
+    return new Error('Нет связи с базой данных — проверьте интернет')
   }
 
   return new Error(message || 'Не удалось загрузить картинку')
@@ -69,7 +69,7 @@ function randomName(blob) {
  */
 export async function uploadImage(blob, folder = 'hero') {
   if (!isSupabaseConfigured) {
-    throw new Error('Загрузка файлов работает только с Supabase — вставьте ссылку на картинку')
+    throw new Error('Загрузка файлов недоступна — вставьте ссылку на картинку')
   }
 
   const path = `${folder}/${randomName(blob)}`

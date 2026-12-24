@@ -67,14 +67,14 @@ function toError(error) {
 
   if (/relation .*comments.* does not exist|Could not find the table .*comments/i.test(message)) {
     return new Error(
-      'В Supabase не выполнена миграция комментариев — запустите supabase/0004_comments.sql'
+      'В базе данных не выполнена миграция комментариев — запустите supabase/0004_comments.sql'
     )
   }
   // Проверяем до общей «column ... does not exist»: без колонки avatar_id
   // подсказка должна вести в 0013, а не в 0004.
   if (/avatar_id/i.test(message) && /(does not exist|schema cache|unknown)/i.test(message)) {
     return new Error(
-      'В Supabase не выполнена миграция аватарок — запустите supabase/0013_comment_avatars.sql'
+      'В базе данных не выполнена миграция аватарок — запустите supabase/0013_comment_avatars.sql'
     )
   }
   if (/comments_avatar_id_format/i.test(message)) {
@@ -83,17 +83,17 @@ function toError(error) {
   // is_owner тоже проверяем до общего «column ... does not exist».
   if (/is_owner/i.test(message) && /(does not exist|schema cache|unknown)/i.test(message)) {
     return new Error(
-      'В Supabase не выполнена миграция бейджа автора — запустите supabase/0016_comments_author_badge.sql'
+      'В базе данных не выполнена миграция бейджа автора — запустите supabase/0016_comments_author_badge.sql'
     )
   }
   if (/movie_id/i.test(message)) {
     return new Error(
-      'В Supabase не выполнена миграция комментариев для фильмов — запустите supabase/0007_comments_targets.sql'
+      'В базе данных не выполнена миграция комментариев для фильмов — запустите supabase/0007_comments_targets.sql'
     )
   }
   if (/column .* does not exist/i.test(message)) {
     return new Error(
-      'В Supabase не выполнена миграция комментариев — запустите supabase/0004_comments.sql'
+      'В базе данных не выполнена миграция комментариев — запустите supabase/0004_comments.sql'
     )
   }
   if (/permission denied for table comments|permission denied for relation comments/i.test(message)) {
@@ -121,10 +121,10 @@ function toError(error) {
     return new Error('Сессия истекла — войдите заново')
   }
   if (/Failed to fetch|NetworkError|Load failed/i.test(message)) {
-    return new Error('Нет связи с Supabase — проверьте интернет')
+    return new Error('Нет связи с базой данных — проверьте интернет')
   }
 
-  return new Error(message || 'Ошибка Supabase')
+  return new Error(message || 'Ошибка базы данных')
 }
 
 function assertCommentInput({ body, authorName }) {

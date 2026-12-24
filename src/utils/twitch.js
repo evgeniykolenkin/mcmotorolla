@@ -16,6 +16,7 @@ const CLIP_HOSTS = new Set(['clips.twitch.tv', 'twitch.tv', 'player.twitch.tv'])
 // жёстко, но отсекаем пустые строки и явный мусор.
 const SLUG_PATTERN = /^[A-Za-z0-9_-]{4,100}$/
 const CHANNEL_PATTERN = /^[A-Za-z0-9_]{2,40}$/
+const SCHEME_PATTERN = /^https?:\/\//i
 
 /** Хост без www: twitch.tv и www.twitch.tv — один и тот же сайт. */
 function normalizeHost(hostname) {
@@ -25,24 +26,25 @@ function normalizeHost(hostname) {
 }
 
 /**
- * Ссылка на клип или готовый slug → slug клипа (или пустая строка).
+ * Ссылка на клип → slug клипа (или пустая строка).
  *
- * Понимает:
- *   https://clips.twitch.tv/<slug>
- *   https://www.twitch.tv/<channel>/clip/<slug>
- *   https://player.twitch.tv/?clip=<slug>&parent=…
- *   <slug> (без схемы и слэшей)
+ * allowBare разрешает голый slug («AbCdEf123») — так могли сохраниться старые
+ * настройки; форма ввода его не принимает, ей нужна полная ссылка.
  */
-export function parseTwitchClipUrl(value) {
+function clipSlugFromLink(value, allowBare) {
   const raw = String(value ?? '').trim()
   if (!raw) return ''
 
   // Голый slug: без схемы, слэшей и точек
-  if (SLUG_PATTERN.test(raw)) return raw
+  if (allowBare && SLUG_PATTERN.test(raw)) return raw
+
+  // В строгом режиме без схемы это не ссылка: «clips.twitch.tv/Abc» и «asdas»
+  // иначе не отличить от мусора
+  if (!SCHEME_PATTERN.test(raw)) return ''
 
   let url
   try {
-    url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`)
+    url = new URL(raw)
   } catch {
     return ''
   }
@@ -52,7 +54,9 @@ export function parseTwitchClipUrl(value) {
 
   let slug = ''
   if (host === 'clips.twitch.tv') {
-    slug = url.pathname.split('/').filter(Boolean)[0] ?? ''
+    const parts = url.pathname.split('/').filter(Boolean)
+    // clips.twitch.tv/embed?clip=<slug> — тот же плеер, slug лежит в параметре
+    slug = parts[0] === 'embed' ? url.searchParams.get('clip') ?? '' : parts[0] ?? ''
   } else if (host === 'player.twitch.tv') {
     slug = url.searchParams.get('clip') ?? ''
   } else {
@@ -62,6 +66,28 @@ export function parseTwitchClipUrl(value) {
   }
 
   return SLUG_PATTERN.test(slug) ? slug : ''
+}
+
+/**
+ * Ссылка на клип или готовый slug → slug клипа (или пустая строка).
+ * Мягкий разбор для чтения настроек. Понимает:
+ *   https://clips.twitch.tv/<slug>
+ *   https://www.twitch.tv/<channel>/clip/<slug>
+ *   https://player.twitch.tv/?clip=<slug>&parent=…
+ *   https://clips.twitch.tv/embed?clip=<slug>&parent=…
+ *   <slug> (без схемы и слэшей)
+ */
+export function parseTwitchClipUrl(value) {
+  return clipSlugFromLink(value, true)
+}
+
+/**
+ * Строгая проверка для формы: только полная ссылка Twitch на клип.
+ * Голый slug и адрес без схемы не принимаются — иначе любой мусор в строке
+ * молча превращался бы в «рабочую» ссылку clips.twitch.tv/<мусор>.
+ */
+export function parseTwitchClipLink(value) {
+  return clipSlugFromLink(value, false)
 }
 
 /** Каноническая ссылка на клип: https://clips.twitch.tv/<slug> */

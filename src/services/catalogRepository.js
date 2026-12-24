@@ -236,7 +236,7 @@ function createSupabaseRepository(config) {
 
     if (/relation .* does not exist|Could not find the table|schema cache/i.test(message)) {
       return new Error(
-        `В Supabase нет таблицы «${table}» — выполните ${config.migration}`
+        `В базе данных нет таблицы «${table}» — выполните ${config.migration}`
       )
     }
     if (/row-level security/i.test(message)) {
@@ -249,15 +249,15 @@ function createSupabaseRepository(config) {
       return new Error('Сессия истекла — войдите заново')
     }
     if (/Failed to fetch|NetworkError|Load failed/i.test(message)) {
-      return new Error('Нет связи с Supabase — проверьте интернет')
+      return new Error('Нет связи с базой данных — проверьте интернет')
     }
     if (isMissingColumn(error)) {
       return new Error(
-        `В Supabase не выполнена миграция полей — запустите ${config.migration}`
+        `В базе данных не выполнена миграция полей — запустите ${config.migration}`
       )
     }
 
-    return new Error(message || 'Ошибка Supabase')
+    return new Error(message || 'Ошибка базы данных')
   }
 
   async function nextSlug(title) {
