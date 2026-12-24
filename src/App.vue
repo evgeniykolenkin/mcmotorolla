@@ -10,6 +10,7 @@ import NewYearSnowfall from './components/NewYearSnowfall.vue'
 import { useSiteContent } from './composables/useSiteContent'
 import { useAuth } from './composables/useAuth'
 import { useNewYearMood } from './composables/useNewYearMood'
+import { useTopModalEscape } from './composables/useTopModalEscape'
 import { useGames } from './composables/useGames'
 import { useMovies } from './composables/useMovies'
 import { ensureMoviesAvailability, useMoviesAvailability } from './composables/useMoviesAvailability'
@@ -28,6 +29,11 @@ const { available: moviesAvailable } = useMoviesAvailability()
 const route = useRoute()
 const router = useRouter()
 const confirm = useConfirm()
+
+// Escape должен закрывать только верхнее окно: у PrimeVue каждый открытый
+// Dialog слушает document сам и закрывает заодно все остальные (подтверждение
+// поверх формы закрывало и подтверждение, и форму).
+useTopModalEscape()
 
 // Проверяем наличие таблицы movies: от этого зависит публичная страница
 // (только для владельца) и подсказка в админке. Сама проверка идемпотентна.
