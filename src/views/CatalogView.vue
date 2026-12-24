@@ -13,9 +13,10 @@ import CatalogCardSkeleton from '../components/CatalogCardSkeleton.vue'
 import EmptyState from '../components/EmptyState.vue'
 import ScrollTopButton from '../components/ScrollTopButton.vue'
 import { getCatalog } from '../config/catalogs'
-import { useCatalog } from '../composables/useCatalog'
+import { naturalSortDir, useCatalog } from '../composables/useCatalog'
 import { useAuth } from '../composables/useAuth'
 import { applyCatalogContext, catalogContextQuery } from '../utils/catalogContext'
+import { trackGoal } from '../services/metrika'
 
 // Форма создания грузится только владельцу и только в момент открытия:
 // посетителям чанк с формой (и парсером ссылок Кинопоиска) не нужен.
@@ -224,6 +225,25 @@ function writeContext() {
     })
 }
 
+// Цель Метрики «пользуются поиском/сортировкой» (filter-use): поиск набирается
+// посимвольно, поэтому цель уходит один раз после паузы. Возврат к значениям
+// по умолчанию (пустой поиск, сортировка «added» в естественном направлении)
+// и контекст из адреса целью не считаются.
+const FILTER_GOAL_DELAY = 700
+let filterGoalTimer = null
+
+function scheduleFilterGoal() {
+  clearTimeout(filterGoalTimer)
+  filterGoalTimer = setTimeout(() => {
+    filterGoalTimer = null
+    const custom =
+      search.value.trim().length > 0 ||
+      sortBy.value !== 'added' ||
+      sortDir.value !== naturalSortDir('added')
+    if (custom) trackGoal('filter-use')
+  }, FILTER_GOAL_DELAY)
+}
+
 // Поиск набирается посимвольно — не дёргаем роутер на каждую букву. Прокрутка
 // нужна только от действий пользователя: контекст из адреса уже стоит на месте.
 watch([search, sortBy, sortDir], () => {
@@ -232,6 +252,7 @@ watch([search, sortBy, sortDir], () => {
     // следующие символы приходят, когда страница уже перестроилась.
     if (!scrollFrame) scrollStartY = window.scrollY
     scheduleScrollToResults()
+    scheduleFilterGoal()
   }
 
   clearTimeout(contextTimer)
@@ -240,6 +261,7 @@ watch([search, sortBy, sortDir], () => {
 
 onBeforeUnmount(() => {
   clearTimeout(contextTimer)
+  clearTimeout(filterGoalTimer)
   if (scrollFrame) cancelAnimationFrame(scrollFrame)
 })
 

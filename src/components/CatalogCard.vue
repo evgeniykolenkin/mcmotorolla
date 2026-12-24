@@ -6,6 +6,7 @@ import RatingBadge from './RatingBadge.vue'
 import StatusBadge from './StatusBadge.vue'
 import { imageSrc } from '../utils/imageSrc'
 import { initialsFromTitle } from '../utils/format'
+import { trackGoal } from '../services/metrika'
 
 const props = defineProps({
   catalog: { type: Object, required: true },
@@ -33,10 +34,13 @@ const durationLabel = computed(() =>
 </script>
 
 <template>
+  <!-- Клик по карточке — цель Метрики open-item: видно, какие записи
+       открывают из каталога чаще всего -->
   <RouterLink
     :to="{ name: catalog.routes.detail, params: { slug: item.slug }, query: context }"
     class="catalog-card surface"
     :class="`catalog-card--${layout}`"
+    @click="trackGoal('open-item')"
   >
     <template v-if="layout === 'grid'">
       <div class="catalog-card__cover">

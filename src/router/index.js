@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '../views/HomeView.vue'
 import { useAuth } from '../composables/useAuth'
 import { site } from '../config/site'
+import { trackPageView } from '../services/metrika'
 
 const routes = [
   {
@@ -114,10 +115,14 @@ router.beforeEach((to) => {
   return isOwner.value ? true : { name: 'games' }
 })
 
-router.afterEach((to) => {
+router.afterEach((to, from) => {
   // Заголовок главной — та же строка, что <title> и og:title в index.html.
   const base = site.title
   document.title = to.name === 'games' ? base : `${to.meta.title ?? 'Страница'} · mcmotorolla`
+
+  // Хит Метрики на переход: SPA не перезагружает страницу, поэтому счётчик
+  // сам видит только первый заход (подробности — services/metrika.js)
+  trackPageView(to, from)
 })
 
 export default router

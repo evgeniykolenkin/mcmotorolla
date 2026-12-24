@@ -12,6 +12,7 @@ import { useAuth } from '../composables/useAuth'
 import { clearCommentFocus, useCommentFocus } from '../composables/useCommentFocus'
 import { useCommentReactions } from '../composables/useCommentReactions'
 import { useComments } from '../composables/useComments'
+import { trackGoal } from '../services/metrika'
 
 const props = defineProps({
   targetType: { type: String, default: 'game' },
@@ -235,7 +236,11 @@ async function onTopSubmit(payload) {
   topError.value = ''
   try {
     const created = await addComment(payload)
-    if (created) topForm.value?.resetBody()
+    if (created) {
+      topForm.value?.resetBody()
+      // Комментарий и ответ считаются одной целью Метрики comment-send
+      trackGoal('comment-send')
+    }
   } catch (err) {
     topError.value = err?.message ?? 'Не удалось отправить комментарий'
   }
@@ -253,6 +258,7 @@ async function onReplySubmit(payload) {
     if (!created) return
     expanded.value = { ...expanded.value, [thread.id]: true }
     replyTarget.value = null
+    trackGoal('comment-send')
   } catch (err) {
     replyError.value = err?.message ?? 'Не удалось отправить ответ'
   }

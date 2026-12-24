@@ -59,3 +59,11 @@ export const ownerEmail = import.meta.env.VITE_OWNER_EMAIL ?? ''
 
 /** Пароль локального режима — используется только пока Supabase не настроен. */
 export const localOwnerPassword = import.meta.env.VITE_OWNER_PASSWORD ?? 'admin'
+
+/**
+ * Номер счётчика Яндекс Метрики (кабинет → счётчик → код счётчика).
+ * Не секрет: он виден в исходном коде страниц любого сайта со счётчиком.
+ * Пустое значение — аналитика выключена. Подключение и хиты —
+ * src/services/metrika.js, старт — src/main.js.
+ */
+export const ymCounterId = 115558927

@@ -13,6 +13,7 @@ import router from './router'
 import { applyInitialTheme } from './composables/useTheme'
 import { initAuth } from './composables/useAuth'
 import { useSiteContent } from './composables/useSiteContent'
+import { initMetrics } from './services/metrika'
 import {
   applyThemeDom,
   getInitialThemeId,
@@ -32,6 +33,10 @@ const AppPreset = buildPrimePreset(initialThemeId)
  * приложение — так /admin сразу знает, вошёл ли владелец.
  */
 async function bootstrap() {
+  // Яндекс Метрика: только прод-домен, иначе молчит (см. services/metrika.js).
+  // Запускаем до ожидания сессии — tag.js успеет загрузиться параллельно.
+  initMetrics()
+
   await initAuth()
 
   // Тексты шапки и главной грузим в фоне: дефолты из config/content.js видны сразу

@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { site } from '../config/site'
 import { clipEmbedUrl, clipPageUrl } from '../utils/twitch'
+import { trackGoal } from '../services/metrika'
 
 /**
  * Виджет Twitch-клипов для hero.
@@ -203,6 +204,9 @@ function goTo(next) {
   const current = index.value
   if (target === current) return
 
+  // Листание клипов (стрелки, точки, клавиатура) — цель Метрики clip-play
+  trackGoal('clip-play')
+
   if (total === 2) {
     index.value = target
     return
@@ -339,7 +343,7 @@ function next() {
 
       <!-- Ссылка на Twitch всегда одна и прижата к правому краю: с подписью,
            а не одной иконкой — по тултипу не все понимают, что это «открыть
-           текущий клип» -->
+           текущий клип». Уход на Twitch за клипом — цель Метрики clip-link -->
       <a
         class="clips__nav clips__nav--link"
         :href="currentUrl"
@@ -347,6 +351,7 @@ function next() {
         rel="noopener"
         aria-label="Открыть этот клип на Twitch"
         title="Открыть этот клип на Twitch"
+        @click="trackGoal('clip-link')"
       >
         <span>Этот клип</span>
         <i class="pi pi-external-link" aria-hidden="true" />
