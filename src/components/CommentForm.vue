@@ -10,6 +10,7 @@ import { COMMENT_BODY_MAX } from '../config/comments'
 import { useAuth } from '../composables/useAuth'
 import { useGuestIdentity } from '../composables/useGuestIdentity'
 import { countTextLength } from '../utils/text'
+import { trackGoal } from '../services/metrika'
 
 const props = defineProps({
   submitting: { type: Boolean, default: false },
@@ -51,6 +52,8 @@ function textareaElement() {
 }
 
 function openEmoji(event) {
+  // Кнопка эмодзи в форме комментария — цель Метрики comment-emoji
+  trackGoal('comment-emoji')
   // Сторону и клампы попап считает сам (utils/popover.js), поэтому страницу
   // не подкручиваем: любой scrollIntoView здесь уводил вьюпорт к концу
   // документа, пока кнопка находится у нижнего края.

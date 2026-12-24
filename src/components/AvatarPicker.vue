@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import Popover from 'primevue/popover'
 import { COMMENT_AVATARS, avatarSrc, isKnownAvatar } from '../config/avatars'
 import { bindPopoverAnchoring } from '../utils/popover'
+import { trackGoal } from '../services/metrika'
 
 /**
  * Выбор аватарки для гостевого комментария.
@@ -29,6 +30,8 @@ onMounted(() => {
 onBeforeUnmount(() => unbindAnchoring())
 
 function toggle(event) {
+  // Клик по аватарке в форме комментария — цель Метрики comment-avatar
+  trackGoal('comment-avatar')
   popover.value?.toggle(event)
 }
 

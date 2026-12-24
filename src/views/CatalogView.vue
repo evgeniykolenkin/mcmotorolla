@@ -65,12 +65,16 @@ function readViewMode() {
 
 const viewMode = ref(readViewMode())
 
-watch(viewMode, (value) => {
+watch(viewMode, (value, previous) => {
   try {
     localStorage.setItem(VIEW_STORAGE_KEY, value)
   } catch {
     /* приватный режим — просто не запоминаем */
   }
+
+  // Переключение «Сетка/Список» — цель Метрики view-toggle (параметр view).
+  // Сохранённый режим из localStorage сюда не попадает: watch не immediate
+  if (value !== previous) trackGoal('view-toggle', { view: value })
 })
 
 const resultsTitle = computed(() => {
@@ -225,34 +229,37 @@ function writeContext() {
     })
 }
 
-// Цель Метрики «пользуются поиском/сортировкой» (filter-use): поиск набирается
-// посимвольно, поэтому цель уходит один раз после паузы. Возврат к значениям
-// по умолчанию (пустой поиск, сортировка «added» в естественном направлении)
-// и контекст из адреса целью не считаются.
-const FILTER_GOAL_DELAY = 700
-let filterGoalTimer = null
+// Цели Метрики: search-use — ввод в поиск, filter-use — смена сортировки.
+// Поиск набирается посимвольно, поэтому search-use уходит один раз после
+// паузы; сортировка меняется одним кликом и считается сразу. Возврат к
+// значениям по умолчанию (пустой поиск, сортировка «added» в естественном
+// направлении) и контекст из адреса целями не считаются.
+const SEARCH_GOAL_DELAY = 700
+let searchGoalTimer = null
 
-function scheduleFilterGoal() {
-  clearTimeout(filterGoalTimer)
-  filterGoalTimer = setTimeout(() => {
-    filterGoalTimer = null
-    const custom =
-      search.value.trim().length > 0 ||
-      sortBy.value !== 'added' ||
-      sortDir.value !== naturalSortDir('added')
-    if (custom) trackGoal('filter-use')
-  }, FILTER_GOAL_DELAY)
+function scheduleSearchGoal() {
+  clearTimeout(searchGoalTimer)
+  searchGoalTimer = setTimeout(() => {
+    searchGoalTimer = null
+    if (search.value.trim().length > 0) trackGoal('search-use')
+  }, SEARCH_GOAL_DELAY)
 }
 
 // Поиск набирается посимвольно — не дёргаем роутер на каждую букву. Прокрутка
 // нужна только от действий пользователя: контекст из адреса уже стоит на месте.
-watch([search, sortBy, sortDir], () => {
+watch([search, sortBy, sortDir], ([nextSearch], [prevSearch]) => {
   if (!contextMatchesUrl()) {
     // Позицию запоминаем только для первого события серии (быстрый набор):
     // следующие символы приходят, когда страница уже перестроилась.
     if (!scrollFrame) scrollStartY = window.scrollY
     scheduleScrollToResults()
-    scheduleFilterGoal()
+
+    if (nextSearch !== prevSearch) {
+      scheduleSearchGoal()
+    } else if (sortBy.value !== 'added' || sortDir.value !== naturalSortDir('added')) {
+      // Порядок списка изменили и он не по умолчанию — цель filter-use
+      trackGoal('filter-use')
+    }
   }
 
   clearTimeout(contextTimer)
@@ -261,7 +268,7 @@ watch([search, sortBy, sortDir], () => {
 
 onBeforeUnmount(() => {
   clearTimeout(contextTimer)
-  clearTimeout(filterGoalTimer)
+  clearTimeout(searchGoalTimer)
   if (scrollFrame) cancelAnimationFrame(scrollFrame)
 })
 

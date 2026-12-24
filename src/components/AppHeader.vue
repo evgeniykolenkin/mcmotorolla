@@ -15,6 +15,7 @@ import { useTheme } from '../composables/useTheme'
 import { useSiteContent } from '../composables/useSiteContent'
 import { useCommentNotifications } from '../composables/useCommentNotifications'
 import { commentsAvailable } from '../services/commentsRepository'
+import { trackGoal } from '../services/metrika'
 
 const router = useRouter()
 const route = useRoute()
@@ -83,7 +84,36 @@ function isActive(item) {
   return Boolean(item.to) && item.activeFor.includes(route.name)
 }
 
+/** Клик по элементу шапки: одна цель header-click, элемент — в параметре target. */
+function trackHeader(target) {
+  trackGoal('header-click', { target })
+}
+
+// Тема — личная настройка браузера: считаем, замечают ли переключатель
+function onThemeClick() {
+  trackHeader('theme')
+  toggleTheme()
+}
+
+// Ёлочка: на широком экране — иконка в шапке, на узком — строка бургер-меню
+function onMoodClick() {
+  trackHeader('newyear')
+  onMoodToggle()
+}
+
+/**
+ * «Фильмы» пока недоступны (пункт «скоро»): перехода нет, но интерес к
+ * разделу считаем отдельной целью movies-soon — по ней видно, ждут ли его.
+ * Внешне пункт не меняется: ни курсора, ни подсказки, ни перехода.
+ * Если недоступных разделов станет больше, цели понадобятся свои.
+ */
+function onSoonClick(from) {
+  trackGoal('movies-soon', { from })
+}
+
 function toggleMenu() {
+  trackHeader('burger')
+
   if (!mobileOpen.value) {
     restoreFocus.value = true
   }
@@ -92,12 +122,15 @@ function toggleMenu() {
 }
 
 function onNavClick(item) {
+  // Ссылка раздела в бургер-меню — тот же клик по шапке, что и на десктопе
+  trackHeader(`nav-${item.key}`)
   // На тот же маршрут фокус возвращаем на бургер, при переходе — не мешаем странице.
   restoreFocus.value = route.name === item.to?.name
   mobileOpen.value = false
 }
 
 function goToAdmin() {
+  trackHeader('account')
   restoreFocus.value = route.name !== 'admin'
   mobileOpen.value = false
 
@@ -156,7 +189,12 @@ onBeforeUnmount(() => {
   <header class="app-header">
     <div class="container header-inner">
       <div class="brand-wrap">
-        <RouterLink :to="{ name: 'games' }" class="brand" aria-label="На главную">
+        <RouterLink
+          :to="{ name: 'games' }"
+          class="brand"
+          aria-label="На главную"
+          @click="trackHeader('brand')"
+        >
           <span class="brand__avatar">
             <BrandAvatar :src="content.brand.avatarUrl" :alt="site.nickname" :loading="pending" />
             <img
@@ -204,6 +242,7 @@ onBeforeUnmount(() => {
               class="nav__link"
               :class="{ 'nav__link--active': isActive(item) }"
               :aria-current="isActive(item) ? 'page' : undefined"
+              @click="trackHeader(`nav-${item.key}`)"
             >
               <i :class="item.icon" aria-hidden="true" />
               <span class="nav__link-text">{{ item.label }}</span>
@@ -212,6 +251,7 @@ onBeforeUnmount(() => {
               v-else
               class="nav__link nav__link--disabled"
               aria-disabled="true"
+              @click="onSoonClick('desktop')"
             >
               <i :class="item.icon" aria-hidden="true" />
               <span class="nav__link-text">{{ item.label }}</span>
@@ -221,14 +261,14 @@ onBeforeUnmount(() => {
         </nav>
 
         <div class="header-controls">
-          <NewYearTreeButton v-if="isNewYearMoodAvailable && isDesktop" />
+          <NewYearTreeButton v-if="isNewYearMoodAvailable && isDesktop" @click="onMoodClick" />
           <Button
             :icon="themeIcon"
             :aria-label="themeLabel"
             text
             rounded
             severity="secondary"
-            @click="toggleTheme"
+            @click="onThemeClick"
           />
           <CommentBell v-if="isOwner && commentsAvailable" />
           <Button
@@ -307,6 +347,7 @@ onBeforeUnmount(() => {
             v-else
             class="mobile-nav__link mobile-nav__link--disabled"
             aria-disabled="true"
+            @click="onSoonClick('menu')"
           >
             <i :class="item.icon" aria-hidden="true" />
             <span>{{ item.label }}</span>
@@ -331,7 +372,7 @@ onBeforeUnmount(() => {
         <template v-if="isNewYearMoodAvailable && !isDesktop">
           <div class="mobile-nav__divider" />
           <p class="mobile-nav__eyebrow">Новый год</p>
-          <NewYearTreeButton label="Новогоднее настроение" @click="onMoodToggle" />
+          <NewYearTreeButton label="Новогоднее настроение" @click="onMoodClick" />
         </template>
       </nav>
     </Drawer>

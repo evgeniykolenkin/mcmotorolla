@@ -252,6 +252,7 @@ function next() {
           target="_blank"
           rel="noopener"
           title="Все клипы канала на Twitch"
+          @click="trackGoal('clip-all')"
         >
           Все клипы
           <i class="pi pi-external-link" aria-hidden="true" />

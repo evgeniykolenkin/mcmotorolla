@@ -83,12 +83,17 @@ export function useCommentReactions() {
     }
   }
 
+  /**
+   * Переключает реакцию. Возвращает true, если запрос ушёл и БД ответила
+   * (нужно аналитике: цель comment-react); false — клик проигнорирован
+   * (реакции выключены, по комментарию уже летит запрос или этот эмодзи ждёт).
+   */
   async function toggle(commentId, emoji) {
-    if (!supported.value || !reactionsRepository) return
-    if (busyComments.has(commentId)) return
+    if (!supported.value || !reactionsRepository) return false
+    if (busyComments.has(commentId)) return false
 
     const key = `${commentId}:${emoji}`
-    if (pending.has(key)) return
+    if (pending.has(key)) return false
 
     pending.add(key)
     busyComments.add(commentId)
@@ -109,6 +114,7 @@ export function useCommentReactions() {
         loadedIds.add(commentId)
         failed.value = false
       }
+      return true
     } catch (err) {
       if (sequences.get(commentId) === requestId) {
         byComment.set(commentId, before)

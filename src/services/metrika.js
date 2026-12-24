@@ -78,8 +78,9 @@ export function initMetrics() {
  *  - админка (meta.requiresOwner) — это владелец, а не посетители;
  *  - смена только query: поиск и сортировка каталога переписывают адрес через
  *    router.replace на каждые пару букв, и одна страница /games размножилась
- *    бы в отчётах на «/games?q=…&sort=…». Что поиском пользуются, видно
- *    целью filter-use, а не десятками строк в «Популярном».
+ *    бы в отчётах на «/games?q=…&sort=…». Что поиском и сортировкой
+ *    пользуются, видно целями search-use и filter-use, а не десятками строк
+ *    в «Популярном».
  */
 export function trackPageView(to, from) {
   if (!active || !to) return
@@ -95,14 +96,28 @@ export function trackPageView(to, from) {
 }
 
 /**
- * Цель (reachGoal) с идентификатором из кабинета Метрики: open-item,
- * clip-play, clip-link, comment-send, filter-use. В кабинете цель должна быть
- * создана типом «JavaScript-событие» с тем же именем.
+ * Цель (reachGoal) с идентификатором из кабинета Метрики.
+ *
+ * В кабинете цель создаётся типом «Целевое событие» с условием «Совпадает»,
+ * идентификатор — ровно имя из вызова. Полный список и места вызовов —
+ * в таблице «Аналитика» в README.
+ *
+ * params — необязательный объект (третий аргумент reachGoal, «параметры
+ * визита»): в кабинете он нигде не настраивается, значения просто уходят
+ * вместе с целью и видны в отчёте «Параметры». Ключи — латиницей, значения —
+ * простые строки: { view: 'grid' }, { pinned: 'true' }, { target: 'theme' }.
  */
-export function trackGoal(name) {
+export function trackGoal(name, params) {
   if (!active || !name) return
   // Цели из админки (вход, редактирование) — не поведение посетителей
   if (window.location.pathname.startsWith('/admin')) return
+
+  // Без параметров вызываем короткую форму: undefined третьим аргументом
+  // Метрике не нужен, а старые цели работают и без него
+  if (params) {
+    window.ym(ymCounterId, 'reachGoal', name, params)
+    return
+  }
 
   window.ym(ymCounterId, 'reachGoal', name)
 }

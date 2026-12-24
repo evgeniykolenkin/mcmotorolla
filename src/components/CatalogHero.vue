@@ -13,6 +13,7 @@ import { imageSrc } from '../utils/imageSrc'
 import { useAuth } from '../composables/useAuth'
 import { useClipsPanel } from '../composables/useClipsPanel'
 import { useSiteContent } from '../composables/useSiteContent'
+import { trackGoal } from '../services/metrika'
 import {
   HERO_BUTTONS_CONTENT_KEY,
   buttonAppearance,
@@ -129,6 +130,12 @@ const { panel: clipsPanel, expand: expandClips } = useClipsPanel()
 const showClipsChip = computed(
   () => isWide.value && hasClips.value && clipsPanel.collapsed && !clipsPanel.detached
 )
+
+/** Кнопка «Плеер клипов» в углу hero разворачивает карточку — цель clip-collapse. */
+function onExpandClipsClick() {
+  expandClips()
+  trackGoal('clip-collapse', { action: 'expand' })
+}
 
 /**
  * Где живёт карточка клипов. С 1100px (тот же порог, что у двухколоночной
@@ -435,7 +442,7 @@ function onClipsCleared() {
         type="button"
         class="hero__tool"
         aria-label="Развернуть плеер клипов"
-        @click="expandClips"
+        @click="onExpandClipsClick"
       >
         <i class="pi pi-video" />
         <span>Плеер клипов</span>

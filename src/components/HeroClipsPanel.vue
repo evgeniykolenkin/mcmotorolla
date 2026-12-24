@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import HeroClips from './HeroClips.vue'
 import { useClipsPanel } from '../composables/useClipsPanel'
+import { trackGoal } from '../services/metrika'
 
 /**
  * Карточка клипов, которую на широком экране можно открепить от hero и
@@ -140,6 +141,8 @@ watch(
 function onDetachToggle() {
   if (detached.value) {
     pin()
+    // Цель Метрики clip-pin: pinned — состояние после клика (карточка в hero)
+    trackGoal('clip-pin', { pinned: 'true' })
     return
   }
   // Первое открепление: карточка остаётся ровно там, где стояла в hero, и
@@ -150,6 +153,19 @@ function onDetachToggle() {
     if (rect) setPosition(rect.left, rect.top)
   }
   detach()
+  trackGoal('clip-pin', { pinned: 'false' })
+}
+
+/** Свернуть карточку в кнопку «Плеер клипов» — цель Метрики clip-collapse. */
+function onCollapseClick() {
+  collapse()
+  trackGoal('clip-collapse', { action: 'collapse' })
+}
+
+/** Развернуть карточку из кнопки или плашки — та же цель clip-collapse. */
+function onExpandClick() {
+  expand()
+  trackGoal('clip-collapse', { action: 'expand' })
 }
 
 function canStartDrag(event) {
@@ -232,7 +248,7 @@ function onChipClick() {
     chipDragged = false
     return
   }
-  expand()
+  onExpandClick()
 }
 
 function onResize() {
@@ -265,7 +281,7 @@ onBeforeUnmount(() => {
       class="clips-chip"
       aria-label="Развернуть плеер клипов"
       title="Развернуть"
-      @click="expand"
+      @click="onExpandClick"
     >
       <i class="pi pi-video" aria-hidden="true" />
       <span>Плеер клипов</span>
@@ -331,7 +347,7 @@ onBeforeUnmount(() => {
               class="clips-panel__ctrl"
               aria-label="Свернуть плеер клипов"
               title="Свернуть"
-              @click="collapse"
+              @click="onCollapseClick"
             >
               <i class="pi pi-window-minimize" aria-hidden="true" />
             </button>

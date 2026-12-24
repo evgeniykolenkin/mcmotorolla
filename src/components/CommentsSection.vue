@@ -85,7 +85,10 @@ watch(
 
 async function onReact(commentId, emoji) {
   try {
-    await toggleReaction(commentId, emoji)
+    const applied = await toggleReaction(commentId, emoji)
+    // Цель Метрики comment-react — только когда запрос реально ушёл и БД
+    // ответила (повторный клик в полёте запроса и выключенные реакции — не клик)
+    if (applied) trackGoal('comment-react', { emoji })
   } catch (err) {
     toast.add({
       severity: 'error',
