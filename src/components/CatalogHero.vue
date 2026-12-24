@@ -17,7 +17,7 @@ import {
   HERO_BUTTONS_CONTENT_KEY,
   buttonAppearance,
   buildHeroButtonOrderPatch,
-  clipSlugOf,
+  clipsForPlayer,
   normalizeUrl
 } from '../config/content'
 
@@ -104,14 +104,13 @@ const editingButton = ref(null)
 
 /**
  * Twitch-клипы для виджета в hero: список общий (hero.clips), как и кнопки.
- * В настройках хранятся пары «ссылка + название», здесь — уже готовые slug-и
- * (названия виджету не нужны, он листает клипы по порядку).
+ * В настройках хранятся пары «ссылка + название» — виджету отдаём пары
+ * { slug, title }: по slug собирается embed, а название владелец пишет в
+ * диалоге «Дать название», и оно показывается в подвале карточки под плеером
+ * (пустое — там ничего нет).
  * Пустой список — виджета нет, hero выглядит как обычно.
  */
-const heroClips = computed(() => {
-  const list = buttonContent.value.clips
-  return (Array.isArray(list) ? list : []).map(clipSlugOf).filter(Boolean)
-})
+const heroClips = computed(() => clipsForPlayer(buttonContent.value.clips))
 const hasClips = computed(() => heroClips.value.length > 0)
 const clipsDialog = ref(false)
 const clipsButtonLabel = computed(() =>

@@ -39,6 +39,7 @@ import { useClipsPanel } from '../composables/useClipsPanel'
  * карточка по умолчанию развёрнута и сворачивание работает на любой ширине).
  */
 const props = defineProps({
+  // Клипы для плеера: пары { slug, title } в нужном порядке (см. clipsForPlayer)
   clips: { type: Array, default: () => [] },
   // Широкий экран: только там есть колонка hero, от которой можно открепить карточку
   canDetach: { type: Boolean, default: false },
@@ -70,7 +71,9 @@ let userSelect = ''
 // Плашку только что перетащили: следующий за pointerup click не разворачивает её
 let chipDragged = false
 
-const items = computed(() => (Array.isArray(props.clips) ? props.clips.filter(Boolean) : []))
+const items = computed(() =>
+  Array.isArray(props.clips) ? props.clips.filter((clip) => clip?.slug) : []
+)
 const hasClips = computed(() => items.value.length > 0)
 
 // Всё, что про открепление, имеет смысл только на широком экране

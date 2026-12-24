@@ -214,6 +214,28 @@ export function normalizeClipTitle(value) {
 }
 
 /**
+ * Клипы для виджета-плеера: из сохранённого списка берём только записи с
+ * распознанным slug-ом и без дублей (как normalizeHeroClips), но без лимита —
+ * плееру нужны и slug для embed, и название владельца для подписи под плеером.
+ * Название может быть пустым: тогда подпись в подвале карточки не рисуется.
+ */
+export function clipsForPlayer(value) {
+  const list = Array.isArray(value) ? value : []
+  const seen = new Set()
+  const result = []
+
+  for (const item of list) {
+    const slug = clipSlugOf(item)
+    if (!slug || seen.has(slug)) continue
+
+    seen.add(slug)
+    result.push({ slug, title: normalizeClipTitle(clipTitleOf(item)) })
+  }
+
+  return result
+}
+
+/**
  * Клипы Twitch из JSON: только валидные, без дублей, не больше limit
  * (по умолчанию MAX_HERO_CLIPS). Храним парой { url, title }: адрес
  * канонический clips.twitch.tv/<slug>, название — как ввёл владелец (может

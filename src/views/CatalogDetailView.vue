@@ -12,7 +12,7 @@ import CommentsSection from '../components/CommentsSection.vue'
 import EmptyState from '../components/EmptyState.vue'
 import HeroClipsPanel from '../components/HeroClipsPanel.vue'
 import HeroClipsDialog from '../components/HeroClipsDialog.vue'
-import { ITEM_CLIPS_PREFIX, MAX_ITEM_CLIPS, clipSlugOf } from '../config/content'
+import { ITEM_CLIPS_PREFIX, MAX_ITEM_CLIPS, clipsForPlayer } from '../config/content'
 import { getCatalog } from '../config/catalogs'
 import { useCatalog } from '../composables/useCatalog'
 import { useAuth } from '../composables/useAuth'
@@ -65,8 +65,9 @@ const clipsDialog = ref(false)
 
 /**
  * Клипы страницы записи: у каждой игры/фильма свой список (настройка
- * itemClips.<id>). В настройках хранятся пары «ссылка + название», плееру
- * нужны slug-и. Пустой список — виджета на странице нет.
+ * itemClips.<id>). В настройках хранятся пары «ссылка + название», виджету
+ * отдаём пары { slug, title }: по slug собирается embed, название — подпись
+ * в подвале карточки. Пустой список — виджета на странице нет.
  */
 const itemClipsKey = computed(() =>
   item.value ? `${ITEM_CLIPS_PREFIX}${item.value.id}` : ''
@@ -74,7 +75,7 @@ const itemClipsKey = computed(() =>
 const itemClips = computed(() => {
   const id = item.value?.id
   const list = id ? content.value.itemClips?.[id] : null
-  return (Array.isArray(list) ? list : []).map(clipSlugOf).filter(Boolean)
+  return clipsForPlayer(list)
 })
 const hasItemClips = computed(() => itemClips.value.length > 0)
 

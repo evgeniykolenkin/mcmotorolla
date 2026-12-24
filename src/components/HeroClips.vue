@@ -8,14 +8,17 @@ import { clipEmbedUrl, clipPageUrl } from '../utils/twitch'
  *
  * Показывает один клип в официальном iframe-плеере Twitch: звук, пауза,
  * качество и полный экран — родные кнопки плеера. Свои — только листание
- * (‹ ›) и точки, плюс ссылки «Все клипы» / «Открыть на Twitch».
+ * (‹ ›), точки (окно не больше трёх) и подпись с названием текущего клипа
+ * посередине подвала, плюс ссылки «Все клипы» / «Открыть на Twitch».
  * Открепление от hero, перетаскивание по окну и сворачивание — в
  * HeroClipsPanel.vue: сюда приходят только кнопки слотом и флаг floating.
  *
  * Автоплей выключен: клип запускается кнопкой Play в плеере Twitch.
  *
- * Список клипов приходит из настроек (hero.clips), пустой список — компонент
- * не рендерится, и hero выглядит как раньше.
+ * Список клипов приходит из настроек (hero.clips): пары { slug, title }, где
+ * slug — ссылка на клип для embed, а title — название, которое владелец пишет
+ * в диалоге «Дать название» (пустое — подписи в подвале нет).
+ * Пустой список — компонент не рендерится, и hero выглядит как раньше.
  *
  * Пока плеер не готов, вместо него показывается тёмная заглушка со спиннером:
  * документ Twitch до загрузки своих стилей отдаёт белый фон, и без заглушки
@@ -27,7 +30,7 @@ import { clipEmbedUrl, clipPageUrl } from '../utils/twitch'
  * внутри плеера вместо возврата на предыдущую страницу.
  */
 const props = defineProps({
-  // slug-и клипов в нужном порядке
+  // Клипы для плеера в нужном порядке: пары { slug, title } (см. clipsForPlayer)
   clips: { type: Array, default: () => [] },
   // Карточка откреплена от hero и плавает по окну (см. HeroClipsPanel.vue):
   // шапка становится ручкой перетаскивания
@@ -38,14 +41,80 @@ const props = defineProps({
 // чтобы она не висела вечно — в футере есть прямая ссылка «Открыть на Twitch».
 const LOAD_FALLBACK_MS = 12000
 
+// Геометрия пагинации: точки — 8px, зазор 6px. Видимое окно — три точки
+// (текущая посередине), по одной точке с каждой стороны держим за кадром:
+// они нужны, чтобы при листании крайние точки плавно уезжали и въезжали,
+// а не исчезали рывком.
+const DOT_SIZE = 8
+const DOT_GAP = 6
+const DOT_STEP = DOT_SIZE + DOT_GAP
+const DOT_WINDOW = 3
+const DOT_NEIGHBOURS = 2
+
 const index = ref(0)
 const frameLoaded = ref(false)
+// Позиция окна на «ленте» клипов: растёт/убывает на 1 при каждом листании и
+// не сбрасывается по кругу. Благодаря ей прокрутка точек всегда идёт в одну
+// сторону без разворотов, даже когда окно проходит через край списка.
+const track = ref(0)
 let fallbackTimer = null
 
-const items = computed(() => (Array.isArray(props.clips) ? props.clips.filter(Boolean) : []))
+const items = computed(() =>
+  Array.isArray(props.clips) ? props.clips.filter((clip) => clip?.slug) : []
+)
 const count = computed(() => items.value.length)
-const currentSlug = computed(() => items.value[index.value] ?? '')
+const currentSlug = computed(() => items.value[index.value]?.slug ?? '')
+// Название текущего клипа из диалога «Дать название»: уже нормализовано
+// (одна строка, до 80 символов); пустая строка — подпись не рисуем
+const currentTitle = computed(() => items.value[index.value]?.title ?? '')
 const currentUrl = computed(() => clipPageUrl(currentSlug.value))
+
+/**
+ * Точки пагинации: окно не больше трёх точек вокруг текущего клипа.
+ *
+ * Каждая точка — { pos, index, slot, visible }: pos — позиция на ленте (она же
+ * key в шаблоне), index — настоящий номер клипа (для goTo и aria-label), slot —
+ * место в окне (0..2; -1 и 3 — уже за границей окна, видны только пока едет
+ * прокрутка), visible — попадает ли точка в окно (у точек за кадром убираем
+ * таб-порядок и озвучку).
+ *
+ * Ключ — позиция на ленте, а не номер клипа: при листании лента едет на одну
+ * позицию, все точки сдвигаются на один слот (плавно, CSS-переходом по left),
+ * а крайняя точка за кадром — та, что уехала за левый край, и следом за ней
+ * с правого края въезжает новая. Поэтому прокрутка всегда выглядит как
+ * «катящиеся кружки» по кругу, сколько бы клипов ни было; точки за кадром
+ * дублируют соседей только у коротких списков (3–5 клипов) и не видны.
+ */
+const visibleDots = computed(() => {
+  const total = count.value
+  if (total < 2) return []
+
+  // Два клипа: сосед слева и справа — один и тот же клип, крутить нечего —
+  // обе точки стоят на своих местах
+  if (total === 2) {
+    return items.value.map((_, i) => ({ pos: i, index: i, slot: i, visible: true }))
+  }
+
+  const dots = []
+  for (let pos = track.value - DOT_NEIGHBOURS; pos <= track.value + DOT_NEIGHBOURS; pos += 1) {
+    const slot = pos - track.value + 1
+    dots.push({
+      pos,
+      index: ((pos % total) + total) % total,
+      slot,
+      visible: slot >= 0 && slot < DOT_WINDOW
+    })
+  }
+
+  return dots
+})
+
+// Ширина окна точек: три слота (или меньше, если клипов мало) без хвостового
+// зазора — соседние точки за кадром обрезаются overflow-ом
+const dotsWidth = computed(() => {
+  const slots = Math.min(count.value, DOT_WINDOW)
+  return slots * DOT_STEP - DOT_GAP
+})
 
 const embedUrl = computed(() =>
   clipEmbedUrl(currentSlug.value, {
@@ -60,8 +129,15 @@ const frameTitle = computed(() =>
 )
 
 watch(count, (value) => {
-  if (!value) index.value = 0
-  else if (index.value >= value) index.value = 0
+  if (!value) {
+    index.value = 0
+    track.value = 0
+    return
+  }
+  if (index.value >= value) index.value = 0
+  // Ленту ставим на текущий клип: после правки списка клипов точки не должны
+  // оказаться на старых позициях
+  track.value = index.value
 })
 
 function clearFallbackTimer() {
@@ -120,8 +196,24 @@ watch(
 onBeforeUnmount(clearFallbackTimer)
 
 function goTo(next) {
-  if (count.value < 2) return
-  index.value = (next + count.value) % count.value
+  const total = count.value
+  if (total < 2) return
+
+  const target = (next + total) % total
+  const current = index.value
+  if (target === current) return
+
+  if (total === 2) {
+    index.value = target
+    return
+  }
+
+  // Короткий путь по кругу: сосед слева — шаг назад, сосед справа — вперёд;
+  // лента едет на шаг, поэтому точки прокручиваются в нужную сторону
+  const forward = (target - current + total) % total
+  const delta = forward <= total - forward ? forward : forward - total
+  track.value += delta
+  index.value = ((track.value % total) + total) % total
 }
 
 function prev() {
@@ -203,17 +295,28 @@ function next() {
         <i class="pi pi-chevron-left" aria-hidden="true" />
       </button>
 
-      <div v-if="count > 1" class="clips__dots" role="tablist" aria-label="Выбор клипа">
+      <!-- Окно пагинации: не больше трёх точек вокруг текущей; точки за кадром
+           остаются в DOM, чтобы плавно уезжать и въезжать при прокрутке -->
+      <div
+        v-if="count > 1"
+        class="clips__dots"
+        :style="{ width: `${dotsWidth}px` }"
+        role="tablist"
+        aria-label="Выбор клипа"
+      >
         <button
-          v-for="(slug, i) in items"
-          :key="slug"
+          v-for="dot in visibleDots"
+          :key="dot.pos"
           type="button"
           class="clips__dot"
-          :class="{ 'clips__dot--active': i === index }"
+          :class="{ 'clips__dot--active': dot.index === index, 'clips__dot--away': !dot.visible }"
+          :style="{ left: `${dot.slot * DOT_STEP}px` }"
           role="tab"
-          :aria-selected="i === index"
-          :aria-label="`Клип ${i + 1}`"
-          @click="goTo(i)"
+          :aria-selected="dot.index === index"
+          :aria-label="`Клип ${dot.index + 1}`"
+          :aria-hidden="dot.visible ? null : 'true'"
+          :tabindex="dot.visible ? null : -1"
+          @click="goTo(dot.index)"
         />
       </div>
 
@@ -226,6 +329,13 @@ function next() {
       >
         <i class="pi pi-chevron-right" aria-hidden="true" />
       </button>
+
+      <!-- Название текущего клипа из диалога «Дать название»: по центру
+           свободного места между пагинацией и «Этот клип». Пустое название
+           ничего не рисует — подвал выглядит как раньше -->
+      <span v-if="currentTitle" class="clips__title" :title="currentTitle">
+        {{ currentTitle }}
+      </span>
 
       <!-- Ссылка на Twitch всегда одна и прижата к правому краю: с подписью,
            а не одной иконкой — по тултипу не все понимают, что это «открыть
@@ -419,14 +529,32 @@ function next() {
   line-height: 1;
 }
 
+/* Название текущего клипа: занимает свободное место подвала и центрируется в
+   нём; длинное обрезается многоточием, полное — в тултипе */
+.clips__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.74rem;
+  color: var(--app-text-muted);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Окно пагинации: три слота, ряд не переносится. Точки стоят по абсолютным
+   слотам (left), поэтому при смене клипа у всех одновременно меняется left —
+   ряд визуально прокручивается, а точки за границей окна обрезает overflow */
 .clips__dots {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  position: relative;
+  flex: 0 0 auto;
+  height: 12px;
+  overflow: hidden;
 }
 
 .clips__dot {
+  position: absolute;
+  top: 2px;
   width: 8px;
   height: 8px;
   padding: 0;
@@ -434,7 +562,10 @@ function next() {
   border-radius: 50%;
   background: color-mix(in srgb, var(--app-text-muted) 45%, transparent);
   cursor: pointer;
-  transition: background 0.15s ease, transform 0.15s ease;
+  /* Крайние точки чуть меньше средней: 6px против 10px у активной (0.75 и 1.25
+     от базовых 8px) */
+  transform: scale(0.75);
+  transition: left 0.22s ease, transform 0.22s ease, background 0.15s ease;
 }
 
 .clips__dot:hover,
@@ -445,6 +576,19 @@ function next() {
 .clips__dot--active {
   background: var(--app-accent);
   transform: scale(1.25);
+}
+
+/* Точка за границей окна: нужна только для плавного въезда/выезда — не ловит
+   клики и не мешает табу (см. tabindex/aria-hidden в шаблоне) */
+.clips__dot--away {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Без прокрутки и масштабирования: точки просто меняют цвет и встают на место */
+  .clips__dot {
+    transition: background 0.15s ease;
+  }
 }
 
 @media (max-width: 640px) {
