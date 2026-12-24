@@ -309,7 +309,6 @@ function onClipsCleared() {
   <section
     class="hero"
     :class="{
-      'hero--media': Boolean(heroBg),
       'hero--with-clips': (hasClips && isWide) || wideClipsSkeleton,
       'hero--owner': isOwner
     }"
@@ -522,6 +521,10 @@ function onClipsCleared() {
     radial-gradient(circle at 88% 12%, color-mix(in srgb, var(--app-accent) 38%, transparent), transparent 55%),
     radial-gradient(circle at 8% 92%, color-mix(in srgb, var(--app-accent-2) 20%, transparent), transparent 52%),
     var(--app-surface);
+  /* Рамка полупрозрачная и рисуется поверх фона элемента: без padding-box
+     под ней просвечивают радиальные акценты, и бортик выходит ярче, чем
+     у остальных карточек. С padding-box он ложится на фон страницы — как у всех. */
+  background-clip: padding-box;
   box-shadow: var(--app-shadow);
 }
 
@@ -575,10 +578,6 @@ function onClipsCleared() {
   flex-direction: column;
   align-items: flex-start;
   max-width: 760px;
-}
-
-.hero--media {
-  border-color: color-mix(in srgb, var(--app-border) 55%, transparent);
 }
 
 .hero__bg {
