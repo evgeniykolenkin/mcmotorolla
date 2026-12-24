@@ -115,6 +115,8 @@ export const MAX_HERO_CLIPS = 15
 export const MAX_ITEM_CLIPS = 10
 // Ключи настроек клипов записей: itemClips.<id записи>
 export const ITEM_CLIPS_PREFIX = 'itemClips.'
+// Название клипа в редакторе: короткая подпись-лейбл, длинное обрезаем
+export const MAX_CLIP_TITLE = 80
 
 /**
  * Положение фона главной — это значение CSS object-position в процентах.
@@ -186,10 +188,37 @@ export function normalizeExtraButtons(value) {
 }
 
 /**
- * Ссылки на клипы Twitch из JSON: только валидные, без дублей, не больше
- * limit (по умолчанию MAX_HERO_CLIPS). Храним канонический адрес clips.twitch.tv/<slug>.
- * Разбор мягкий (parseTwitchClipUrl): голый slug принимается только здесь, при
- * чтении старых настроек, — редактор требует полную ссылку.
+ * Запись списка клипов — пара «ссылка + название»: { url, title }. Название
+ * необязательное: пустая строка значит «как раньше, без подписи». Старые
+ * настройки хранили просто ссылки строкой — читаем и их тоже.
+ */
+export function clipLinkOf(item) {
+  return typeof item === 'string' ? item : String(item?.url ?? '')
+}
+
+export function clipTitleOf(item) {
+  return typeof item === 'string' || !item ? '' : String(item.title ?? '')
+}
+
+/** slug клипа из записи списка: и редактору, и плееру нужен именно он. */
+export function clipSlugOf(item) {
+  return parseTwitchClipUrl(clipLinkOf(item))
+}
+
+/** Название клипа: одна строка, без хвостов и не длиннее MAX_CLIP_TITLE. */
+export function normalizeClipTitle(value) {
+  return String(value ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_CLIP_TITLE)
+}
+
+/**
+ * Клипы Twitch из JSON: только валидные, без дублей, не больше limit
+ * (по умолчанию MAX_HERO_CLIPS). Храним парой { url, title }: адрес
+ * канонический clips.twitch.tv/<slug>, название — как ввёл владелец (может
+ * быть пустым). Разбор мягкий (parseTwitchClipUrl): голый slug принимается
+ * только здесь, при чтении старых настроек, — редактор требует полную ссылку.
  */
 export function normalizeHeroClips(value, limit = MAX_HERO_CLIPS) {
   const max = Math.max(1, Number(limit) || MAX_HERO_CLIPS)
@@ -198,11 +227,11 @@ export function normalizeHeroClips(value, limit = MAX_HERO_CLIPS) {
   const result = []
 
   for (const item of list) {
-    const slug = parseTwitchClipUrl(item)
+    const slug = clipSlugOf(item)
     if (!slug || seen.has(slug)) continue
 
     seen.add(slug)
-    result.push(clipPageUrl(slug))
+    result.push({ url: clipPageUrl(slug), title: normalizeClipTitle(clipTitleOf(item)) })
     if (result.length >= max) break
   }
 

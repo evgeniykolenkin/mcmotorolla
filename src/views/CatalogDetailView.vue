@@ -12,13 +12,12 @@ import CommentsSection from '../components/CommentsSection.vue'
 import EmptyState from '../components/EmptyState.vue'
 import HeroClipsPanel from '../components/HeroClipsPanel.vue'
 import HeroClipsDialog from '../components/HeroClipsDialog.vue'
-import { ITEM_CLIPS_PREFIX, MAX_ITEM_CLIPS } from '../config/content'
+import { ITEM_CLIPS_PREFIX, MAX_ITEM_CLIPS, clipSlugOf } from '../config/content'
 import { getCatalog } from '../config/catalogs'
 import { useCatalog } from '../composables/useCatalog'
 import { useAuth } from '../composables/useAuth'
 import { useSiteContent } from '../composables/useSiteContent'
 import { applyCatalogContext } from '../utils/catalogContext'
-import { parseTwitchClipUrl } from '../utils/twitch'
 import { commentsAvailable } from '../services/commentsRepository'
 
 // Форма нужна только владельцу и только по кнопке — грузим отдельным чанком,
@@ -65,9 +64,9 @@ const editing = ref(null)
 const clipsDialog = ref(false)
 
 /**
- * Клипы страницы записи: у каждой игры/фильма свой список ссылок
- * (настройка itemClips.<id>). В настройках хранятся ссылки, плееру нужны
- * slug-и. Пустой список — виджета на странице нет.
+ * Клипы страницы записи: у каждой игры/фильма свой список (настройка
+ * itemClips.<id>). В настройках хранятся пары «ссылка + название», плееру
+ * нужны slug-и. Пустой список — виджета на странице нет.
  */
 const itemClipsKey = computed(() =>
   item.value ? `${ITEM_CLIPS_PREFIX}${item.value.id}` : ''
@@ -75,7 +74,7 @@ const itemClipsKey = computed(() =>
 const itemClips = computed(() => {
   const id = item.value?.id
   const list = id ? content.value.itemClips?.[id] : null
-  return (Array.isArray(list) ? list : []).map(parseTwitchClipUrl).filter(Boolean)
+  return (Array.isArray(list) ? list : []).map(clipSlugOf).filter(Boolean)
 })
 const hasItemClips = computed(() => itemClips.value.length > 0)
 

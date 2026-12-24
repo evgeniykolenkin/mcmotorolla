@@ -10,7 +10,6 @@ import HeroClipsPanel from './HeroClipsPanel.vue'
 import HeroClipsSkeleton from './HeroClipsSkeleton.vue'
 import HeroClipsDialog from './HeroClipsDialog.vue'
 import { imageSrc } from '../utils/imageSrc'
-import { parseTwitchClipUrl } from '../utils/twitch'
 import { useAuth } from '../composables/useAuth'
 import { useClipsPanel } from '../composables/useClipsPanel'
 import { useSiteContent } from '../composables/useSiteContent'
@@ -18,6 +17,7 @@ import {
   HERO_BUTTONS_CONTENT_KEY,
   buttonAppearance,
   buildHeroButtonOrderPatch,
+  clipSlugOf,
   normalizeUrl
 } from '../config/content'
 
@@ -104,12 +104,13 @@ const editingButton = ref(null)
 
 /**
  * Twitch-клипы для виджета в hero: список общий (hero.clips), как и кнопки.
- * В настройках хранятся ссылки, здесь — уже готовые slug-и.
+ * В настройках хранятся пары «ссылка + название», здесь — уже готовые slug-и
+ * (названия виджету не нужны, он листает клипы по порядку).
  * Пустой список — виджета нет, hero выглядит как обычно.
  */
 const heroClips = computed(() => {
   const list = buttonContent.value.clips
-  return (Array.isArray(list) ? list : []).map(parseTwitchClipUrl).filter(Boolean)
+  return (Array.isArray(list) ? list : []).map(clipSlugOf).filter(Boolean)
 })
 const hasClips = computed(() => heroClips.value.length > 0)
 const clipsDialog = ref(false)

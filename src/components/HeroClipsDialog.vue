@@ -7,7 +7,10 @@ import { useConfirm } from "primevue/useconfirm";
 import { useSiteContent } from "../composables/useSiteContent";
 import {
   HERO_BUTTONS_CONTENT_KEY,
+  MAX_CLIP_TITLE,
   MAX_HERO_CLIPS,
+  clipLinkOf,
+  clipTitleOf,
   getByPath,
   normalizeHeroClips,
 } from "../config/content";
@@ -26,6 +29,12 @@ import { parseTwitchClipLink } from "../utils/twitch";
  * Строка принимает только полную ссылку Twitch на клип: «asdas» и голый код
  * клипа без https:// сразу подсвечиваются как ошибка и сохранить не дают —
  * никакой автосборки ссылки из мусора.
+ *
+ * У каждого клипа может быть своё название — необязательная подпись мелким
+ * шрифтом над полем со ссылкой, как лейбл. Пока названия нет, в поле стоит
+ * подсказка «Дать название»: строка не выглядит пустой, а написанное название
+ * отличается от подсказки контрастом. В настройках клип хранится парой
+ * { url, title }.
  *
  * Список хранится JSON-массивом: `hero.clips` (общий для главной и страницы
  * фильмов) или `itemClips.<id>` (свой у каждой игры/фильма). Ключ и лимит
@@ -51,26 +60,28 @@ const stored = computed(() => {
   return Array.isArray(list) ? list : [];
 });
 
-// Строки редактора: { id, url }. id нужен для :key и фокуса — по индексу
-// нельзя, строки переставляются перетаскиванием.
+// Строки редактора: { id, url, title }. id нужен для :key и фокуса — по
+// индексу нельзя, строки переставляются перетаскиванием.
 const rows = ref([]);
 const error = ref("");
 let rowSeq = 0;
 
-function makeRow(url = "") {
+function makeRow(url = "", title = "") {
   rowSeq += 1;
-  return { id: rowSeq, url };
+  return { id: rowSeq, url, title };
 }
 
 /**
  * Живой разбор строк: пустая, не ссылка на клип, дубль. Дублем считается
  * повтор той же ссылки ниже по списку — первая строка остаётся рабочей.
+ * Название на разбор не влияет: оно необязательное и в лимит не входит.
  */
 const rowStates = computed(() => {
   const seen = new Set();
 
   return rows.value.map((row, index) => {
     const text = row.url.trim();
+    const title = row.title.trim();
     const slug = text ? parseTwitchClipLink(text) : "";
     const invalid = Boolean(text) && !slug;
     let duplicate = false;
@@ -80,7 +91,7 @@ const rowStates = computed(() => {
       else seen.add(slug);
     }
 
-    return { index, text, slug, invalid, duplicate };
+    return { index, text, title, slug, invalid, duplicate };
   });
 });
 
@@ -111,7 +122,9 @@ const uniqueSlugs = computed(() => {
 
 const normalized = computed(() =>
   normalizeHeroClips(
-    rowStates.value.filter((row) => row.slug).map((row) => row.text),
+    rowStates.value
+      .filter((row) => row.slug)
+      .map((row) => ({ url: row.text, title: row.title })),
     props.limit
   )
 );
@@ -142,7 +155,10 @@ function loadDraft() {
   error.value = "";
   resetRowDrag();
 
-  const list = stored.value.map((url) => makeRow(String(url ?? "")));
+  // Настройки хранят пары { url, title }; старые списки — просто строки
+  const list = stored.value.map((item) =>
+    makeRow(clipLinkOf(item), clipTitleOf(item))
+  );
   rows.value = list.length ? list : [makeRow()];
 }
 
@@ -191,7 +207,10 @@ function removeRow(index, focus = "same") {
 
   // Единственную строку не удаляем, а очищаем: без строк редактор пустой
   if (list.length <= 1) {
-    if (list[0]) list[0].url = "";
+    if (list[0]) {
+      list[0].url = "";
+      list[0].title = "";
+    }
     return;
   }
 
@@ -207,7 +226,8 @@ function removeRow(index, focus = "same") {
 
 function onRowBackspace(index, event) {
   const row = rows.value[index];
-  if (!row || row.url || rows.value.length <= 1) return;
+  // Строку с названием не удаляем: название уже написали, стирать его Backspace-ом жалко
+  if (!row || row.url || row.title.trim() || rows.value.length <= 1) return;
 
   event.preventDefault();
   removeRow(index, "prev");
@@ -419,20 +439,38 @@ async function clear() {
               <i class="pi pi-bars" />
             </span>
 
-            <InputText
-              :ref="(el) => setInputRef(row.id, el)"
-              v-model="row.url"
-              class="clips-dialog__input"
-              size="small"
-              spellcheck="false"
-              autocomplete="off"
-              placeholder="https://clips.twitch.tv/…"
-              :aria-label="`Ссылка на клип ${index + 1}`"
-              :disabled="saving"
-              @keydown.enter.prevent="onRowEnter(index)"
-              @keydown.backspace="onRowBackspace(index, $event)"
-              @paste="onRowPaste(index, $event)"
-            />
+            <div class="clips-dialog__fields">
+              <!-- Название клипа: необязательная подпись-лейбл над ссылкой.
+                   Пока названия нет, в поле стоит подсказка «Дать название» —
+                   строка не выглядит пустой -->
+              <InputText
+                v-model="row.title"
+                class="clips-dialog__title"
+                :class="{ 'clips-dialog__title--filled': rowStates[index]?.title }"
+                size="small"
+                autocomplete="off"
+                :maxlength="MAX_CLIP_TITLE"
+                placeholder="Дать название"
+                :aria-label="`Название клипа ${index + 1}`"
+                :disabled="saving"
+                @keydown.enter.prevent="onRowEnter(index)"
+              />
+
+              <InputText
+                :ref="(el) => setInputRef(row.id, el)"
+                v-model="row.url"
+                class="clips-dialog__input"
+                size="small"
+                spellcheck="false"
+                autocomplete="off"
+                placeholder="https://clips.twitch.tv/…"
+                :aria-label="`Ссылка на клип ${index + 1}`"
+                :disabled="saving"
+                @keydown.enter.prevent="onRowEnter(index)"
+                @keydown.backspace="onRowBackspace(index, $event)"
+                @paste="onRowPaste(index, $event)"
+              />
+            </div>
 
             <button
               type="button"
@@ -536,9 +574,14 @@ async function clear() {
   transition: background 0.15s ease, opacity 0.15s ease;
 }
 
-/* Зебра: на длинном списке глаз не теряет, где какая строка */
+/* Зебра: на длинном списке глаз не теряет, где какая строка. Оба ряда со своим
+   оттенком акцента — без «пустых» строк на фоне диалога */
+.clips-dialog__row:nth-child(odd) {
+  background: color-mix(in srgb, var(--app-accent) 6%, transparent);
+}
+
 .clips-dialog__row:nth-child(even) {
-  background: var(--app-surface-2);
+  background: color-mix(in srgb, var(--app-accent) 14%, transparent);
 }
 
 .clips-dialog__row--dragging {
@@ -608,6 +651,50 @@ async function clear() {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.82rem;
   text-overflow: ellipsis;
+}
+
+/* Название и ссылка одной колонкой: название — мелкий лейбл над полем */
+.clips-dialog__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* Своя, «лейбловая» внешность вместо рамки формы: селекторы с .clips-dialog__row
+   перебивают стили InputText из темы PrimeVue */
+.clips-dialog__row .clips-dialog__title {
+  width: 100%;
+  min-width: 0;
+  height: 18px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--app-text-muted);
+  font-size: 0.72rem;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+/* Пустое название показывает подсказку «Дать название» — строка не выглядит пустой */
+.clips-dialog__row .clips-dialog__title::placeholder {
+  color: var(--app-text-muted);
+  opacity: 0.7;
+}
+
+/* Написанное название — уже подпись, а не подсказка: контрастнее плейсхолдера */
+.clips-dialog__row .clips-dialog__title--filled {
+  color: color-mix(in srgb, var(--app-text) 80%, var(--app-text-muted));
+}
+
+.clips-dialog__row .clips-dialog__title:focus {
+  background: color-mix(in srgb, var(--app-text) 8%, transparent);
+  box-shadow: none;
+  color: var(--app-text);
+  outline: none;
 }
 
 .clips-dialog__remove {
