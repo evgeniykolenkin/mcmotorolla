@@ -44,7 +44,9 @@ import Skeleton from 'primevue/skeleton'
   padding: 10px;
   border: 1px solid var(--app-border);
   border-radius: calc(var(--app-radius) + 2px);
-  background: color-mix(in srgb, var(--app-surface) 82%, transparent);
+  /* Та же плотность, что у .clips в HeroClips.vue (там фон 92 % без
+     backdrop-filter): при замене скелетона на карточку фон не «плотнеет» */
+  background: color-mix(in srgb, var(--app-surface) 92%, transparent);
 }
 
 /* Строка шапки: как .clips__all (0.78rem × 1.55) */

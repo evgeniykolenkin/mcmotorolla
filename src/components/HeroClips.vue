@@ -370,8 +370,10 @@ function next() {
   padding: 10px;
   border: 1px solid var(--app-border);
   border-radius: calc(var(--app-radius) + 2px);
-  background: color-mix(in srgb, var(--app-surface) 82%, transparent);
-  backdrop-filter: blur(12px);
+  /* Без backdrop-filter: размытие подложки под карточкой, спроецированной на
+     iframe с видео и слой снега, стоит ~8 fps в Firefox (замер: 32.7 → 41.1).
+     Плотность фона поднята 82 → 92 %, чтобы карточка читалась без размытия */
+  background: color-mix(in srgb, var(--app-surface) 92%, transparent);
   box-shadow: var(--app-shadow);
 }
 
