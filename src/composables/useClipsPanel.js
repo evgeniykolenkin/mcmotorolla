@@ -3,27 +3,24 @@ import { reactive } from 'vue'
 /**
  * Состояние карточки Twitch-клипов, которое живёт дольше страницы.
  *
- * Сворачивание и открепление — это про окно браузера, а не про каталог:
- * настройка переживает перезагрузку, поэтому лежит в localStorage (как тема
- * и режим списка), а не в настройках сайта.
+ * В localStorage (как тема и режим списка, а не в настройках сайта) уходит
+ * только «свёрнуто / развёрнуто»: это про окно браузера. Открепление и позиция
+ * живут до перезагрузки — иначе вернувшийся через несколько дней посетитель
+ * нашёл бы свёрнутую плашку «Плеер клипов» в случайном углу экрана и не понял
+ * бы, откуда она взялась (карточку он сам не откреплял). После перезагрузки
+ * карточка снова на своём месте: в колонке hero или в потоке под рейтингом.
  *
  * Сторов два, чтобы виджеты не мешали друг другу:
  * - `hero` — главная и страница фильмов, карточка закреплена в hero (как раньше);
  * - `item` — страницы игр и фильмов, карточка сразу развёрнута в потоке под
  *   рейтингом (чтобы клипы не прятались за кнопкой), а сворачивается в кнопку
  *   «Плеер клипов».
- * Внутри каждого — свой ключ: старые настройки главной не теряются, а
- * свёрнутость и позиция страниц записей общие для всех записей.
+ * Внутри каждого — свой ключ: свёрнутость главной не теряется, а свёрнутость
+ * страниц записей общая для всех записей.
  */
 const PANEL_NAMESPACES = {
-  hero: {
-    key: 'mcmotorolla.clips-panel.v1',
-    defaults: { detached: false, collapsed: false }
-  },
-  item: {
-    key: 'mcmotorolla.clips-panel.item.v1',
-    defaults: { detached: false, collapsed: false }
-  }
+  hero: { key: 'mcmotorolla.clips-panel.v1' },
+  item: { key: 'mcmotorolla.clips-panel.item.v1' }
 }
 
 const DEFAULT_NAMESPACE = 'hero'
@@ -32,28 +29,28 @@ const stores = new Map()
 function createStore(namespace) {
   const config = PANEL_NAMESPACES[namespace] ?? PANEL_NAMESPACES[DEFAULT_NAMESPACE]
   const state = reactive({
-    detached: config.defaults.detached, // карточка плавает по окну вместо колонки
-    collapsed: config.defaults.collapsed, // вместо карточки — кнопка «Плеер клипов»
-    x: null, // левый край плавающей карточки, px от левого края окна
-    y: null // верхний край плавающей карточки, px от верхнего края окна
+    detached: false, // карточка плавает по окну вместо колонки — до перезагрузки
+    collapsed: false, // вместо карточки — кнопка «Плеер клипов» (запоминается)
+    x: null, // левый край плавающей карточки, px от левого края окна — до перезагрузки
+    y: null // верхний край плавающей карточки, px от верхнего края окна — до перезагрузки
   })
 
   function read() {
     try {
       const saved = JSON.parse(localStorage.getItem(config.key) || 'null')
       if (!saved || typeof saved !== 'object') return
-      state.detached = Boolean(saved.detached)
+      // Из сохранённого берём только свёрнутость: detached/x/y, оставшиеся от
+      // прошлых версий, игнорируем — карточка стартует на своём месте
       state.collapsed = Boolean(saved.collapsed)
-      state.x = Number.isFinite(saved.x) ? saved.x : null
-      state.y = Number.isFinite(saved.y) ? saved.y : null
     } catch {
       /* приватный режим или битый JSON — стартуем с дефолтов */
     }
   }
 
-  function write() {
+  /** В localStorage уходит только свёрнутость (см. комментарий выше). */
+  function remember() {
     try {
-      localStorage.setItem(config.key, JSON.stringify({ ...state }))
+      localStorage.setItem(config.key, JSON.stringify({ collapsed: state.collapsed }))
     } catch {
       /* приватный режим — просто не запоминаем */
     }
@@ -65,24 +62,21 @@ function createStore(namespace) {
     state,
     detach() {
       state.detached = true
-      write()
     },
     pin() {
       state.detached = false
-      write()
     },
     collapse() {
       state.collapsed = true
-      write()
+      remember()
     },
     expand() {
       state.collapsed = false
-      write()
+      remember()
     },
     setPosition(x, y) {
       state.x = x
       state.y = y
-      write()
     }
   }
 }

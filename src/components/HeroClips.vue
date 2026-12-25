@@ -51,6 +51,12 @@ const DOT_GAP = 6
 const DOT_STEP = DOT_SIZE + DOT_GAP
 const DOT_WINDOW = 3
 const DOT_NEIGHBOURS = 2
+// Поле затухания по краям окна (px) — ровно зазор .clips__controls: окно
+// забирает его отрицательными полями, поэтому расстояние до стрелок не
+// меняется, а уезжающая точка гаснет в маске, а не обрезается по краю окна.
+// Ширина окна при этом постоянная (три слота + два поля = 52px, см. .clips__dots
+// в CSS): при двух клипах ряд не сжимается и стрелки не прыгают.
+const DOT_FADE = 8
 
 const index = ref(0)
 const frameLoaded = ref(false)
@@ -76,8 +82,8 @@ const currentUrl = computed(() => clipPageUrl(currentSlug.value))
  * Каждая точка — { pos, index, slot, visible }: pos — позиция на ленте (она же
  * key в шаблоне), index — настоящий номер клипа (для goTo и aria-label), slot —
  * место в окне (0..2; -1 и 3 — уже за границей окна, видны только пока едет
- * прокрутка), visible — попадает ли точка в окно (у точек за кадром убираем
- * таб-порядок и озвучку).
+ * прокрутка, в поле затухания), visible — попадает ли точка в окно (у точек за
+ * кадром убираем таб-порядок и озвучку).
  *
  * Ключ — позиция на ленте, а не номер клипа: при листании лента едет на одну
  * позицию, все точки сдвигаются на один слот (плавно, CSS-переходом по left),
@@ -91,9 +97,10 @@ const visibleDots = computed(() => {
   if (total < 2) return []
 
   // Два клипа: сосед слева и справа — один и тот же клип, крутить нечего —
-  // обе точки стоят на своих местах
+  // обе точки стоят на своих местах по центру окна (слоты 0.5 и 1.5): иначе
+  // активная точка (scale(1.25)) упиралась бы в край постоянного окна
   if (total === 2) {
-    return items.value.map((_, i) => ({ pos: i, index: i, slot: i, visible: true }))
+    return items.value.map((_, i) => ({ pos: i, index: i, slot: i + 0.5, visible: true }))
   }
 
   const dots = []
@@ -108,13 +115,6 @@ const visibleDots = computed(() => {
   }
 
   return dots
-})
-
-// Ширина окна точек: три слота (или меньше, если клипов мало) без хвостового
-// зазора — соседние точки за кадром обрезаются overflow-ом
-const dotsWidth = computed(() => {
-  const slots = Math.min(count.value, DOT_WINDOW)
-  return slots * DOT_STEP - DOT_GAP
 })
 
 const embedUrl = computed(() =>
@@ -305,7 +305,6 @@ function next() {
       <div
         v-if="count > 1"
         class="clips__dots"
-        :style="{ width: `${dotsWidth}px` }"
         role="tablist"
         aria-label="Выбор клипа"
       >
@@ -315,7 +314,7 @@ function next() {
           type="button"
           class="clips__dot"
           :class="{ 'clips__dot--active': dot.index === index, 'clips__dot--away': !dot.visible }"
-          :style="{ left: `${dot.slot * DOT_STEP}px` }"
+          :style="{ left: `${DOT_FADE + dot.slot * DOT_STEP}px` }"
           role="tab"
           :aria-selected="dot.index === index"
           :aria-label="`Клип ${dot.index + 1}`"
@@ -550,12 +549,22 @@ function next() {
 
 /* Окно пагинации: три слота, ряд не переносится. Точки стоят по абсолютным
    слотам (left), поэтому при смене клипа у всех одновременно меняется left —
-   ряд визуально прокручивается, а точки за границей окна обрезает overflow */
+   ряд визуально прокручивается. Ширина окна постоянная: три слота (36px) плюс
+   поле затухания по 8px с каждой стороны (DOT_FADE в скрипте), итого 52px;
+   поле берётся из зазора .clips__controls отрицательными полями, поэтому
+   расстояние до стрелок не меняется. Края гасит маска: без неё overflow резал
+   уезжающие точки ровной линией и они на кадр выглядели «половинками» */
 .clips__dots {
   position: relative;
   flex: 0 0 auto;
+  width: 52px;
   height: 12px;
-  overflow: hidden;
+  margin: 0 -8px;
+  mask-image: linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
+  mask-repeat: no-repeat;
+  /* Префикс — для Safari: без него маска не применится и точки снова начнёт резать */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
+  -webkit-mask-repeat: no-repeat;
 }
 
 .clips__dot {
@@ -571,7 +580,7 @@ function next() {
   /* Крайние точки чуть меньше средней: 6px против 10px у активной (0.75 и 1.25
      от базовых 8px) */
   transform: scale(0.75);
-  transition: left 0.22s ease, transform 0.22s ease, background 0.15s ease;
+  transition: left 0.22s ease, transform 0.22s ease, background 0.15s ease, opacity 0.22s ease;
 }
 
 .clips__dot:hover,
@@ -584,9 +593,11 @@ function next() {
   transform: scale(1.25);
 }
 
-/* Точка за границей окна: нужна только для плавного въезда/выезда — не ловит
-   клики и не мешает табу (см. tabindex/aria-hidden в шаблоне) */
+/* Точка за границей окна: нужна только для плавного въезда/выезда — гаснет
+   вместе со сдвигом (поэтому её не видно и в поле затухания), не ловит клики
+   и не мешает табу (см. tabindex/aria-hidden в шаблоне) */
 .clips__dot--away {
+  opacity: 0;
   pointer-events: none;
 }
 
