@@ -359,7 +359,16 @@ export default defineConfig(({ mode }) => {
           manualChunks: {
             supabase: ['@supabase/supabase-js'],
             vue: ['vue', 'vue-router']
-          }
+          },
+          // Имена ассетов без хеша: Вебвизор проигрывает запись, подтягивая
+          // CSS/шрифты с живого сайта. С хешем старый файл исчезает после
+          // первого же деплоя, SPA-rewrite отдаёт вместо него index.html
+          // (text/html) — и запись показывается «голым» DOM без стилей.
+          // Свежесть даёт Cache-Control: must-revalidate, который Vercel
+          // уже отдаёт для /assets/*.
+          entryFileNames: 'assets/[name].js',
+          chunkFileNames: 'assets/[name].js',
+          assetFileNames: 'assets/[name][extname]'
         }
       }
     }
