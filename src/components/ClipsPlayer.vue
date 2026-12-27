@@ -5,21 +5,23 @@ import { clipEmbedUrl, clipPageUrl } from '../utils/twitch'
 import { trackGoal } from '../services/metrika'
 
 /**
- * Виджет Twitch-клипов для hero.
+ * Карточка-плеер Twitch-клипов: один клип в iframe-плеере и листание списка.
  *
  * Показывает один клип в официальном iframe-плеере Twitch: звук, пауза,
  * качество и полный экран — родные кнопки плеера. Свои — только листание
- * (‹ ›), точки (окно не больше трёх) и подпись с названием текущего клипа
+ * (‹ ›), точки (окно не больше пяти) и подпись с названием текущего клипа
  * посередине подвала, плюс ссылки «Все клипы» / «Открыть на Twitch».
- * Открепление от hero, перетаскивание по окну и сворачивание — в
- * HeroClipsPanel.vue: сюда приходят только кнопки слотом и флаг floating.
+ * Ставится и в hero (CatalogHero), и на страницах игр/фильмов
+ * (CatalogDetailView) — потому имя без привязки к hero. Открепление,
+ * перетаскивание по окну и сворачивание — в ClipsPanel.vue: сюда приходят
+ * только кнопки слотом и флаг floating.
  *
  * Автоплей выключен: клип запускается кнопкой Play в плеере Twitch.
  *
- * Список клипов приходит из настроек (hero.clips): пары { slug, title }, где
- * slug — ссылка на клип для embed, а title — название, которое владелец пишет
- * в диалоге «Дать название» (пустое — подписи в подвале нет).
- * Пустой список — компонент не рендерится, и hero выглядит как раньше.
+ * Список клипов приходит из настроек (hero.clips или itemClips.<id>): пары
+ * { slug, title }, где slug — ссылка на клип для embed, а title — название,
+ * которое владелец пишет в диалоге «Дать название» (пустое — подписи в подвале
+ * нет). Пустой список — компонент не рендерится, на его месте ничего нет.
  *
  * Пока плеер не готов, вместо него показывается тёмная заглушка со спиннером:
  * документ Twitch до загрузки своих стилей отдаёт белый фон, и без заглушки
@@ -33,7 +35,7 @@ import { trackGoal } from '../services/metrika'
 const props = defineProps({
   // Клипы для плеера в нужном порядке: пары { slug, title } (см. clipsForPlayer)
   clips: { type: Array, default: () => [] },
-  // Карточка откреплена от hero и плавает по окну (см. HeroClipsPanel.vue):
+  // Карточка откреплена от hero и плавает по окну (см. ClipsPanel.vue):
   // шапка становится ручкой перетаскивания
   floating: { type: Boolean, default: false }
 })
@@ -42,28 +44,23 @@ const props = defineProps({
 // чтобы она не висела вечно — в футере есть прямая ссылка «Открыть на Twitch».
 const LOAD_FALLBACK_MS = 12000
 
-// Геометрия пагинации: точки — 8px, зазор 6px. Видимое окно — три точки
-// (текущая посередине), по одной точке с каждой стороны держим за кадром:
-// они нужны, чтобы при листании крайние точки плавно уезжали и въезжали,
-// а не исчезали рывком.
+// Геометрия пагинации: точки — 8px, зазор 6px. Видимое окно — до пяти точек
+// (текущая посередине, пока окно не упёрлось в край списка), по одной точке
+// с каждой стороны держим за кадром: они нужны, чтобы при листании крайние
+// точки плавно уезжали и въезжали, а не исчезали рывком.
 const DOT_SIZE = 8
 const DOT_GAP = 6
 const DOT_STEP = DOT_SIZE + DOT_GAP
-const DOT_WINDOW = 3
-const DOT_NEIGHBOURS = 2
+const DOT_WINDOW = 5
 // Поле затухания по краям окна (px) — ровно зазор .clips__controls: окно
 // забирает его отрицательными полями, поэтому расстояние до стрелок не
 // меняется, а уезжающая точка гаснет в маске, а не обрезается по краю окна.
-// Ширина окна при этом постоянная (три слота + два поля = 52px, см. .clips__dots
-// в CSS): при двух клипах ряд не сжимается и стрелки не прыгают.
+// Ширину окна считает dotsWidth (слоты плюс два поля): пять точек — 80px,
+// три — 52px, как было раньше.
 const DOT_FADE = 8
 
 const index = ref(0)
 const frameLoaded = ref(false)
-// Позиция окна на «ленте» клипов: растёт/убывает на 1 при каждом листании и
-// не сбрасывается по кругу. Благодаря ей прокрутка точек всегда идёт в одну
-// сторону без разворотов, даже когда окно проходит через край списка.
-const track = ref(0)
 let fallbackTimer = null
 
 const items = computed(() =>
@@ -76,41 +73,54 @@ const currentSlug = computed(() => items.value[index.value]?.slug ?? '')
 const currentTitle = computed(() => items.value[index.value]?.title ?? '')
 const currentUrl = computed(() => clipPageUrl(currentSlug.value))
 
+// Сколько точек реально в окне: не больше пяти и не больше числа клипов —
+// при коротком списке окно не «шире» его, лишних слотов нет
+const dotWindow = computed(() => Math.min(DOT_WINDOW, count.value))
+
+// Начало окна на ленте клипов: текущий клип — в середине окна, но у начала и
+// конца списка окно прижато к краю (первый клип — первая точка окна,
+// последний — последняя), поэтому дальше списка окно не уезжает
+const dotStart = computed(() => {
+  const total = count.value
+  const size = dotWindow.value
+  if (total < 2) return 0
+  const half = Math.floor(size / 2)
+  return Math.min(Math.max(index.value - half, 0), total - size)
+})
+
+// Ширина окна в px: слоты точек плюс поле затухания по краям (см. .clips__dots)
+const dotsWidth = computed(() => DOT_FADE * 2 + dotWindow.value * DOT_STEP - DOT_GAP)
+
 /**
- * Точки пагинации: окно не больше трёх точек вокруг текущего клипа.
+ * Точки пагинации: окно до пяти точек вокруг текущего клипа.
  *
- * Каждая точка — { pos, index, slot, visible }: pos — позиция на ленте (она же
- * key в шаблоне), index — настоящий номер клипа (для goTo и aria-label), slot —
- * место в окне (0..2; -1 и 3 — уже за границей окна, видны только пока едет
- * прокрутка, в поле затухания), visible — попадает ли точка в окно (у точек за
- * кадром убираем таб-порядок и озвучку).
+ * Каждая точка — { pos, index, slot, visible }: pos — номер клипа (он же key
+ * в шаблоне и index для goTo/aria-label), slot — место в окне (0..size-1;
+ * -1 и size — уже за границей окна, видны только пока едет прокрутка, в поле
+ * затухания), visible — попадает ли точка в окно (у точек за кадром убираем
+ * таб-порядок и озвучку).
  *
- * Ключ — позиция на ленте, а не номер клипа: при листании лента едет на одну
- * позицию, все точки сдвигаются на один слот (плавно, CSS-переходом по left),
- * а крайняя точка за кадром — та, что уехала за левый край, и следом за ней
- * с правого края въезжает новая. Поэтому прокрутка всегда выглядит как
- * «катящиеся кружки» по кругу, сколько бы клипов ни было; точки за кадром
- * дублируют соседей только у коротких списков (3–5 клипов) и не видны.
+ * Ключ — номер клипа: когда окно сдвигается на шаг, у оставшихся точек
+ * меняется slot, и они плавно едут по left; точка, ушедшая за левый край,
+ * продолжает ехать в поле затухания и гаснет, а с правого края въезжает
+ * следующая (она уже была в DOM за кадром). У краёв списка окно стоит на
+ * месте — листание идёт внутри окна, прокрутки нет.
  */
 const visibleDots = computed(() => {
   const total = count.value
   if (total < 2) return []
 
-  // Два клипа: сосед слева и справа — один и тот же клип, крутить нечего —
-  // обе точки стоят на своих местах по центру окна (слоты 0.5 и 1.5): иначе
-  // активная точка (scale(1.25)) упиралась бы в край постоянного окна
-  if (total === 2) {
-    return items.value.map((_, i) => ({ pos: i, index: i, slot: i + 0.5, visible: true }))
-  }
-
+  const size = dotWindow.value
+  const start = dotStart.value
   const dots = []
-  for (let pos = track.value - DOT_NEIGHBOURS; pos <= track.value + DOT_NEIGHBOURS; pos += 1) {
-    const slot = pos - track.value + 1
+  for (let pos = start - 1; pos <= start + size; pos += 1) {
+    if (pos < 0 || pos >= total) continue
+    const slot = pos - start
     dots.push({
       pos,
-      index: ((pos % total) + total) % total,
+      index: pos,
       slot,
-      visible: slot >= 0 && slot < DOT_WINDOW
+      visible: slot >= 0 && slot < size
     })
   }
 
@@ -132,13 +142,10 @@ const frameTitle = computed(() =>
 watch(count, (value) => {
   if (!value) {
     index.value = 0
-    track.value = 0
     return
   }
-  if (index.value >= value) index.value = 0
-  // Ленту ставим на текущий клип: после правки списка клипов точки не должны
-  // оказаться на старых позициях
-  track.value = index.value
+  // Список стал короче — остаёмся на последнем клипе, а не прыгаем на первый
+  if (index.value >= value) index.value = value - 1
 })
 
 function clearFallbackTimer() {
@@ -182,7 +189,7 @@ watch(
   { immediate: true }
 )
 
-// Открепление карточки (HeroClipsPanel) переносит её в <body> через Teleport:
+// Открепление карточки (ClipsPanel) переносит её в <body> через Teleport:
 // перемещение iframe в DOM перезапускает документ Twitch, поэтому снова
 // показываем заглушку, пока плеер не ответит.
 watch(
@@ -196,28 +203,17 @@ watch(
 
 onBeforeUnmount(clearFallbackTimer)
 
-function goTo(next) {
+// Переход к клипу по номеру. Пагинация не зациклена: за первым и последним
+// клипом ничего нет — вызовы с выходом за список (кнопка на краю, клавиатура)
+// ничего не делают, а сами кнопки на краях задизейблены
+function goTo(target) {
   const total = count.value
-  if (total < 2) return
-
-  const target = (next + total) % total
-  const current = index.value
-  if (target === current) return
+  if (total < 2 || target < 0 || target >= total) return
+  if (target === index.value) return
 
   // Листание клипов (стрелки, точки, клавиатура) — цель Метрики clip-play
   trackGoal('clip-play')
-
-  if (total === 2) {
-    index.value = target
-    return
-  }
-
-  // Короткий путь по кругу: сосед слева — шаг назад, сосед справа — вперёд;
-  // лента едет на шаг, поэтому точки прокручиваются в нужную сторону
-  const forward = (target - current + total) % total
-  const delta = forward <= total - forward ? forward : forward - total
-  track.value += delta
-  index.value = ((track.value % total) + total) % total
+  index.value = target
 }
 
 function prev() {
@@ -244,7 +240,7 @@ function next() {
         Клипы со стримов
       </span>
       <div class="clips__head-actions">
-        <!-- Кнопки открепления и сворачивания приходят из HeroClipsPanel -->
+        <!-- Кнопки открепления и сворачивания приходят из ClipsPanel -->
         <slot name="actions" />
         <a
           class="clips__all"
@@ -295,16 +291,19 @@ function next() {
         type="button"
         class="clips__nav"
         aria-label="Предыдущий клип"
+        :disabled="index === 0"
         @click="prev"
       >
         <i class="pi pi-chevron-left" aria-hidden="true" />
       </button>
 
-      <!-- Окно пагинации: не больше трёх точек вокруг текущей; точки за кадром
-           остаются в DOM, чтобы плавно уезжать и въезжать при прокрутке -->
+      <!-- Окно пагинации: до пяти точек, у краёв списка прижато к краю; точки
+           за кадром остаются в DOM, чтобы плавно уезжать и въезжать при
+           прокрутке. Ширина — по числу видимых точек (dotsWidth) -->
       <div
         v-if="count > 1"
         class="clips__dots"
+        :style="{ width: `${dotsWidth}px` }"
         role="tablist"
         aria-label="Выбор клипа"
       >
@@ -329,6 +328,7 @@ function next() {
         type="button"
         class="clips__nav"
         aria-label="Следующий клип"
+        :disabled="index >= count - 1"
         @click="next"
       >
         <i class="pi pi-chevron-right" aria-hidden="true" />
@@ -409,7 +409,7 @@ function next() {
   min-width: 0;
 }
 
-/* Откреплённая карточка: шапка — ручка перетаскивания (слушатели — в HeroClipsPanel) */
+/* Откреплённая карточка: шапка — ручка перетаскивания (слушатели — в ClipsPanel) */
 .clips--floating .clips__head {
   cursor: grab;
   touch-action: none;
@@ -511,10 +511,16 @@ function next() {
   transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 
-.clips__nav:hover,
-.clips__nav:focus-visible {
+.clips__nav:hover:not(:disabled),
+.clips__nav:focus-visible:not(:disabled) {
   border-color: var(--app-accent);
   color: var(--app-accent);
+}
+
+/* Край списка: листать дальше некуда — кнопка гаснет и не ловит клики */
+.clips__nav:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 /* Ссылка на текущий клип: не круглая иконка, а пилюля с подписью «Этот клип»,
@@ -549,17 +555,17 @@ function next() {
   white-space: nowrap;
 }
 
-/* Окно пагинации: три слота, ряд не переносится. Точки стоят по абсолютным
-   слотам (left), поэтому при смене клипа у всех одновременно меняется left —
-   ряд визуально прокручивается. Ширина окна постоянная: три слота (36px) плюс
-   поле затухания по 8px с каждой стороны (DOT_FADE в скрипте), итого 52px;
-   поле берётся из зазора .clips__controls отрицательными полями, поэтому
-   расстояние до стрелок не меняется. Края гасит маска: без неё overflow резал
-   уезжающие точки ровной линией и они на кадр выглядели «половинками» */
+/* Окно пагинации: до пяти слотов, ряд не переносится. Точки стоят по
+   абсолютным слотам (left), поэтому при сдвиге окна у всех одновременно
+   меняется left — ряд визуально прокручивается. Ширина приходит из скрипта
+   (dotsWidth: слоты плюс поле затухания по 8px с каждой стороны, DOT_FADE):
+   пять точек — 80px, три — 52px, две — 38px. Поле берётся из зазора
+   .clips__controls отрицательными полями, поэтому расстояние до стрелок не
+   меняется. Края гасит маска: без неё overflow резал уезжающие точки ровной
+   линией и они на кадр выглядели «половинками» */
 .clips__dots {
   position: relative;
   flex: 0 0 auto;
-  width: 52px;
   height: 12px;
   margin: 0 -8px;
   mask-image: linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);

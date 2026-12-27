@@ -8,11 +8,11 @@ import { useSiteContent } from "../composables/useSiteContent";
 import {
   HERO_BUTTONS_CONTENT_KEY,
   MAX_CLIP_TITLE,
-  MAX_HERO_CLIPS,
+  MAX_CLIPS,
   clipLinkOf,
   clipTitleOf,
   getByPath,
-  normalizeHeroClips,
+  normalizeClips,
 } from "../config/content";
 import { parseTwitchClipLink } from "../utils/twitch";
 
@@ -44,7 +44,7 @@ const props = defineProps({
   // Ключ настройки: 'hero.clips' или 'itemClips.<id записи>'
   contentKey: { type: String, default: `${HERO_BUTTONS_CONTENT_KEY}.clips` },
   // Сколько ссылок можно сохранить
-  limit: { type: Number, default: MAX_HERO_CLIPS },
+  limit: { type: Number, default: MAX_CLIPS },
   // Заголовок окна
   header: { type: String, default: "Ссылки на клипы" },
 });
@@ -121,7 +121,7 @@ const uniqueSlugs = computed(() => {
 });
 
 const normalized = computed(() =>
-  normalizeHeroClips(
+  normalizeClips(
     rowStates.value
       .filter((row) => row.slug)
       .map((row) => ({ url: row.text, title: row.title })),

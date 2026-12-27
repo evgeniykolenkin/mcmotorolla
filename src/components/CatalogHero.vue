@@ -6,9 +6,9 @@ import { useToast } from 'primevue/usetoast'
 import EditableText from './EditableText.vue'
 import ImageEditDialog from './ImageEditDialog.vue'
 import HeroButtonDialog from './HeroButtonDialog.vue'
-import HeroClipsPanel from './HeroClipsPanel.vue'
-import HeroClipsSkeleton from './HeroClipsSkeleton.vue'
-import HeroClipsDialog from './HeroClipsDialog.vue'
+import ClipsDialog from './ClipsDialog.vue'
+import ClipsPanel from './ClipsPanel.vue'
+import ClipsSkeleton from './ClipsSkeleton.vue'
 import { imageSrc } from '../utils/imageSrc'
 import { useAuth } from '../composables/useAuth'
 import { useClipsPanel } from '../composables/useClipsPanel'
@@ -124,7 +124,7 @@ const clipsButtonLabel = computed(() =>
  * и одинаково у всех — гость видит там одну эту кнопку, у владельца рядом
  * добавляются «Фон»/«Клипы». У откреплённой карточки кнопки в углу нет:
  * её свёрнутая плашка остаётся на месте карточки поверх страницы (её рисует
- * HeroClipsPanel), а пин возвращает карточку в hero.
+ * ClipsPanel), а пин возвращает карточку в hero.
  */
 const { panel: clipsPanel, expand: expandClips } = useClipsPanel()
 const showClipsChip = computed(
@@ -425,7 +425,7 @@ function onClipsCleared() {
 
       <!-- Клипы Twitch (широкий экран): внутри hero справа от текста;
            здесь же можно открепить карточку и таскать её по окну -->
-      <HeroClipsPanel
+      <ClipsPanel
         v-if="hasClips && !showSkeleton && isWide"
         class="hero__clips"
         :clips="heroClips"
@@ -433,7 +433,7 @@ function onClipsCleared() {
       />
 
       <!-- Скелетон карточки клипов: с виджетом hero выше, резервируем колонку -->
-      <HeroClipsSkeleton v-if="wideClipsSkeleton" class="hero__clips-skeleton" />
+      <ClipsSkeleton v-if="wideClipsSkeleton" class="hero__clips-skeleton" />
     </div>
 
     <div v-if="isOwner || showClipsChip" class="hero__tools">
@@ -471,14 +471,14 @@ function onClipsCleared() {
   </section>
 
   <!-- Клипы Twitch (узкий экран): между hero и статистикой, во всю ширину контейнера -->
-  <HeroClipsPanel
+  <ClipsPanel
     v-if="hasClips && !showSkeleton && !isWide"
     class="hero__clips hero__clips--below"
     :clips="heroClips"
   />
 
   <!-- Тот же скелетон на узком экране: карточка встаёт после hero -->
-  <HeroClipsSkeleton
+  <ClipsSkeleton
     v-if="belowClipsSkeleton"
     class="hero__clips-skeleton hero__clips-skeleton--below"
   />
@@ -507,7 +507,7 @@ function onClipsCleared() {
     @removed="onButtonRemoved"
   />
 
-  <HeroClipsDialog
+  <ClipsDialog
     v-if="isOwner"
     v-model="clipsDialog"
     @saved="onClipsSaved"
@@ -569,7 +569,7 @@ function onClipsCleared() {
   max-width: none;
 }
 
-/* Обёртка HeroClipsPanel без ограничения ширины, а карточка внутри — тот же
+/* Обёртка ClipsPanel без ограничения ширины, а карточка внутри — тот же
    .clips с max-width 560px, поэтому снимаем его отдельно */
 .hero__clips--below :deep(.clips) {
   max-width: none;

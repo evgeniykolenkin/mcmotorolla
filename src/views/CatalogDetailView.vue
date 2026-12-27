@@ -8,10 +8,10 @@ import Skeleton from 'primevue/skeleton'
 import Message from 'primevue/message'
 import CatalogDetail from '../components/CatalogDetail.vue'
 import CatalogUpNext from '../components/CatalogUpNext.vue'
+import ClipsDialog from '../components/ClipsDialog.vue'
+import ClipsPanel from '../components/ClipsPanel.vue'
 import CommentsSection from '../components/CommentsSection.vue'
 import EmptyState from '../components/EmptyState.vue'
-import HeroClipsPanel from '../components/HeroClipsPanel.vue'
-import HeroClipsDialog from '../components/HeroClipsDialog.vue'
 import { ITEM_CLIPS_PREFIX, MAX_ITEM_CLIPS, clipsForPlayer } from '../config/content'
 import { getCatalog } from '../config/catalogs'
 import { useCatalog } from '../composables/useCatalog'
@@ -345,7 +345,7 @@ function askDelete() {
                свёрнутая — кнопка «Плеер клипов» в строке рейтинга. Открепление
                и перетаскивание — только на широком экране, как в hero. -->
           <template #after-rating>
-            <HeroClipsPanel
+            <ClipsPanel
               v-if="hasItemClips && (item.published || isOwner)"
               class="detail-clips"
               :clips="itemClips"
@@ -411,7 +411,7 @@ function askDelete() {
       @saved="onSaved"
     />
 
-    <HeroClipsDialog
+    <ClipsDialog
       v-if="isOwner && item"
       v-model="clipsDialog"
       :content-key="itemClipsKey"
@@ -472,7 +472,7 @@ function askDelete() {
 
 /* Виджет клипов записи живёт в строке рейтинга: свёрнутая кнопка «Плеер
    клипов» стоит рядом с оценкой (ширина по подписи), а развёрнутая карточка
-   (класс clips-panel--inline из HeroClipsPanel) занимает собственную строку
+   (класс clips-panel--inline из ClipsPanel) занимает собственную строку
    между рейтингом и метаданными. Ширину карточки (560 px, как в hero)
    ограничивает сама .clips — flex-basis 100% нужен, чтобы она не встала
    сбоку от оценки на широкой колонке. */

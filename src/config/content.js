@@ -109,8 +109,9 @@ export const BUTTON_COLORS = [
 ]
 
 export const MAX_EXTRA_BUTTONS = 4
-// Клипы в hero: список ручной, а плеер один — пятнадцати хватает с запасом
-export const MAX_HERO_CLIPS = 15
+// Клипы в настройке hero.clips: список ручной, а плеер один — пятнадцати хватает
+// с запасом (это же число — лимит редактора клипов по умолчанию)
+export const MAX_CLIPS = 15
 // Клипы на странице игры/фильма: свой список у каждой записи, но поменьше
 export const MAX_ITEM_CLIPS = 10
 // Ключи настроек клипов записей: itemClips.<id записи>
@@ -215,7 +216,7 @@ export function normalizeClipTitle(value) {
 
 /**
  * Клипы для виджета-плеера: из сохранённого списка берём только записи с
- * распознанным slug-ом и без дублей (как normalizeHeroClips), но без лимита —
+ * распознанным slug-ом и без дублей (как normalizeClips), но без лимита —
  * плееру нужны и slug для embed, и название владельца для подписи под плеером.
  * Название может быть пустым: тогда подпись в подвале карточки не рисуется.
  */
@@ -237,13 +238,13 @@ export function clipsForPlayer(value) {
 
 /**
  * Клипы Twitch из JSON: только валидные, без дублей, не больше limit
- * (по умолчанию MAX_HERO_CLIPS). Храним парой { url, title }: адрес
+ * (по умолчанию MAX_CLIPS). Храним парой { url, title }: адрес
  * канонический clips.twitch.tv/<slug>, название — как ввёл владелец (может
  * быть пустым). Разбор мягкий (parseTwitchClipUrl): голый slug принимается
  * только здесь, при чтении старых настроек, — редактор требует полную ссылку.
  */
-export function normalizeHeroClips(value, limit = MAX_HERO_CLIPS) {
-  const max = Math.max(1, Number(limit) || MAX_HERO_CLIPS)
+export function normalizeClips(value, limit = MAX_CLIPS) {
+  const max = Math.max(1, Number(limit) || MAX_CLIPS)
   const list = Array.isArray(value) ? value : []
   const seen = new Set()
   const result = []
@@ -262,7 +263,7 @@ export function normalizeHeroClips(value, limit = MAX_HERO_CLIPS) {
 
 /** Ссылки на клипы страницы записи: тот же формат, лимит поменьше. */
 export function normalizeItemClips(value) {
-  return normalizeHeroClips(value, MAX_ITEM_CLIPS)
+  return normalizeClips(value, MAX_ITEM_CLIPS)
 }
 
 /**
@@ -316,7 +317,7 @@ const KEEP_DEFAULT_WHEN_EMPTY = new Set([
  */
 const JSON_NORMALIZERS = {
   [`${HERO_BUTTONS_CONTENT_KEY}.extraButtons`]: normalizeExtraButtons,
-  [`${HERO_BUTTONS_CONTENT_KEY}.clips`]: normalizeHeroClips
+  [`${HERO_BUTTONS_CONTENT_KEY}.clips`]: normalizeClips
 }
 
 /** Ключи позиции фона: значения нормализуются для каждой страницы отдельно. */

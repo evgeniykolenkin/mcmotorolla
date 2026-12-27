@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import HeroClips from './HeroClips.vue'
+import ClipsPlayer from './ClipsPlayer.vue'
 import { useClipsPanel } from '../composables/useClipsPanel'
 import { trackGoal } from '../services/metrika'
 
@@ -332,7 +332,7 @@ onBeforeUnmount(() => {
         :style="floating ? { left: `${pos.x}px`, top: `${pos.y}px` } : null"
         @pointerdown="onPointerDown"
       >
-        <HeroClips :clips="items" :floating="floating">
+        <ClipsPlayer :clips="items" :floating="floating">
           <template v-if="canDetach || canCollapse" #actions>
             <button
               v-if="canDetach"
@@ -356,7 +356,7 @@ onBeforeUnmount(() => {
               <i class="pi pi-window-minimize" aria-hidden="true" />
             </button>
           </template>
-        </HeroClips>
+        </ClipsPlayer>
       </div>
     </Teleport>
   </div>
