@@ -241,8 +241,9 @@ async function onTopSubmit(payload) {
     const created = await addComment(payload)
     if (created) {
       topForm.value?.resetBody()
-      // Комментарий и ответ считаются одной целью Метрики comment-send
-      trackGoal('comment-send')
+      // Комментарий и ответ считаются одной целью Метрики comment-send;
+      // avatar — что выбрал гость: picked / default / none («Параметры целей»)
+      trackGoal('comment-send', payload?.avatarSource ? { avatar: payload.avatarSource } : undefined)
     }
   } catch (err) {
     topError.value = err?.message ?? 'Не удалось отправить комментарий'
@@ -261,7 +262,7 @@ async function onReplySubmit(payload) {
     if (!created) return
     expanded.value = { ...expanded.value, [thread.id]: true }
     replyTarget.value = null
-    trackGoal('comment-send')
+    trackGoal('comment-send', payload?.avatarSource ? { avatar: payload.avatarSource } : undefined)
   } catch (err) {
     replyError.value = err?.message ?? 'Не удалось отправить ответ'
   }
@@ -323,9 +324,6 @@ function askDelete(comment, thread) {
         <p v-if="readOnly" class="comments__hint muted">
           Черновик: гости комментарии не видят и не могут писать. Всё, что здесь
           есть, сохранится и появится после публикации.
-        </p>
-        <p v-else class="comments__hint muted">
-          Без регистрации. Один уровень ответов, ник можно не указывать.
         </p>
       </div>
     </header>

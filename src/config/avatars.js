@@ -42,9 +42,45 @@ export const COMMENT_AVATARS = AVATARS.map((avatar) => ({
 
 const BY_ID = new Map(COMMENT_AVATARS.map((avatar) => [avatar.id, avatar]))
 
+/**
+ * Особое значение выбора: гость осознанно оставил иконку/инициалы вместо
+ * картинки. Это не id из набора — в БД уходит пустой строкой, как раньше
+ * «без аватарки», а здесь значение живёт только в localStorage.
+ */
+export const AVATAR_NONE = 'none'
+
 /** id из набора? Всё остальное считаем «без аватарки». */
 export function isKnownAvatar(id) {
   return BY_ID.has(String(id ?? ''))
+}
+
+/**
+ * Допустимое значение выбора аватарки: '' (гость ещё не выбирал — показываем
+ * дефолт по guestId), AVATAR_NONE (иконка/инициалы) или id из набора.
+ * Всё прочее (старые данные, ручная правка) сбрасываем.
+ */
+export function isAvatarChoice(value) {
+  const id = String(value ?? '')
+  return id === '' || id === AVATAR_NONE || isKnownAvatar(id)
+}
+
+/**
+ * Аватарка по умолчанию для гостя: одна и та же для его браузера в форме и в
+ * его комментариях/ответах, чтобы лента не была однообразной, а «пустого»
+ * состояния, которое выглядит как «нужно загрузить свою», не было.
+ *
+ * FNV-1a: дешёвый стабильный хеш, 16 вариантов распределяются ровно, а не по
+ * первым символам UUID (у randomUUID они у всех разные, но лучше не полагаться
+ * на это). Пустой guestId даёт первую аватарку набора.
+ */
+export function defaultAvatarId(guestId) {
+  const text = String(guestId ?? '')
+  let hash = 0x811c9dc5
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return COMMENT_AVATARS[(hash >>> 0) % COMMENT_AVATARS.length]?.id ?? ''
 }
 
 /** Адрес картинки по id или пустая строка — для фолбэка на инициалы. */

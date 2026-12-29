@@ -1,6 +1,6 @@
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { COMMENT_AUTHOR_MAX } from '../config/comments'
-import { isKnownAvatar } from '../config/avatars'
+import { defaultAvatarId as avatarIdByGuest, isAvatarChoice } from '../config/avatars'
 import { truncateText } from '../utils/text'
 
 /**
@@ -14,10 +14,13 @@ import { truncateText } from '../utils/text'
  * «Аноним #XXXX» уже в базе. Ник не считается признаком владельца — бейдж
  * администратора нигде не строится по имени.
  *
- * Аватарка тоже необязательна и живёт только в localStorage до отправки:
- * в комментарий уходит её id из предустановленного набора (config/avatars.js),
- * а пустое значение означает «как раньше» — инициалы или иконку гостя.
- * Неизвестный id в хранилище сбрасывается: картинку выбираем только из набора.
+ * Аватарка живёт только в localStorage до отправки и имеет три состояния:
+ *   '' — гость ещё не выбирал, показываем и отправляем дефолт по guestId
+ *        (у каждого гостя своя картинка из набора, config/avatars.js);
+ *   AVATAR_NONE — осознанно оставил иконку/инициалы (в БД уходит '');
+ *   id из набора — выбранная картинка (в БД уходит этот id).
+ * Неизвестное значение в хранилище сбрасывается: картинку выбираем только из
+ * набора. Дефолт считаем по guestId, поэтому он стабилен между визитами.
  */
 const GUEST_KEY = 'mcmotorolla.comment-guest.v1'
 const NAME_KEY = 'mcmotorolla.comment-name.v1'
@@ -69,18 +72,23 @@ watch(authorName, (value) => {
 })
 
 const storedAvatarId = readStorage(AVATAR_KEY)
-const avatarId = ref(isKnownAvatar(storedAvatarId) ? storedAvatarId : '')
+const avatarId = ref(isAvatarChoice(storedAvatarId) ? storedAvatarId : '')
 // Мусор в хранилище (старое значение, ручная правка) не оставляем: иначе он
 // останется в localStorage и всплывёт в другой вкладке.
 if (storedAvatarId && !avatarId.value) writeStorage(AVATAR_KEY, '')
 
 watch(avatarId, (value) => {
-  const id = isKnownAvatar(value) ? String(value) : ''
-  // Значение могло прийти не из пикера — оставляем только id из набора.
+  const id = isAvatarChoice(value) ? String(value ?? '') : ''
+  // Значение могло прийти не из пикера — оставляем только id из набора
+  // (или AVATAR_NONE, или пусто).
   if (id !== value) avatarId.value = id
   writeStorage(AVATAR_KEY, id)
 })
 
+// Дефолтная картинка гостя: показываем её в форме, пока гость не выбрал
+// другую, и отправляем вместе с комментарием, чтобы лента не была «серой».
+const defaultAvatarId = computed(() => avatarIdByGuest(guestId.value))
+
 export function useGuestIdentity() {
-  return { guestId, authorName, avatarId }
+  return { guestId, authorName, avatarId, defaultAvatarId }
 }

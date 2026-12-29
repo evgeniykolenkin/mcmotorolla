@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import Popover from 'primevue/popover'
-import { COMMENT_AVATARS, avatarSrc, isKnownAvatar } from '../config/avatars'
+import { AVATAR_NONE, COMMENT_AVATARS, avatarSrc, isKnownAvatar } from '../config/avatars'
 import { bindPopoverAnchoring } from '../utils/popover'
 import { trackGoal } from '../services/metrika'
 
@@ -9,19 +9,27 @@ import { trackGoal } from '../services/metrika'
  * Выбор аватарки для гостевого комментария.
  *
  * Набор предустановлен (config/avatars.js), картинки — статика
- * public/avatars/*.webp. Значение — id аватарки или '' («без аватарки»):
- * пустое значение показывает инициалы/иконку гостя, как до появления пикера.
+ * public/avatars/*.webp. Значение — id аватарки, AVATAR_NONE (пункт «Без
+ * аватарки»: инициалы/иконка, как до появления пикера) или '' (гость ещё не
+ * выбирал).
+ * В последнем случае в кружке показывается fallbackId — дефолтная аватарка
+ * гостя по guestId, чтобы не было пустого места, похожего на «нужно загрузить
+ * свою картинку».
  *
  * Попап позиционирует utils/popover.js: влезает снизу — стоит снизу, нет —
  * переворачивается наверх, страница не прокручивается.
  */
 const props = defineProps({
-  modelValue: { type: String, default: '' }
+  modelValue: { type: String, default: '' },
+  fallbackId: { type: String, default: '' }
 })
 const emit = defineEmits(['update:modelValue'])
 
 const popover = ref(null)
-const currentSrc = computed(() => avatarSrc(props.modelValue))
+// Что показываем в кружке: выбор гостя, а до выбора — дефолт по guestId.
+// AVATAR_NONE картинки не имеет: тогда снова иконка/инициалы.
+const shownId = computed(() => props.modelValue || props.fallbackId)
+const currentSrc = computed(() => avatarSrc(shownId.value))
 
 let unbindAnchoring = () => {}
 onMounted(() => {
@@ -41,7 +49,8 @@ function pick(avatar) {
 }
 
 function clear() {
-  emit('update:modelValue', '')
+  // Осознанный выбор иконки/инициалов: в БД он уйдёт пустой строкой.
+  emit('update:modelValue', AVATAR_NONE)
   popover.value?.hide()
 }
 
@@ -58,8 +67,8 @@ defineExpose({ toggle })
           type="button"
           role="radio"
           class="avatar-pop__item"
-          :class="{ 'is-active': avatar.id === modelValue }"
-          :aria-checked="avatar.id === modelValue"
+          :class="{ 'is-active': avatar.id === shownId }"
+          :aria-checked="avatar.id === shownId"
           :aria-label="avatar.label"
           :title="avatar.label"
           @click="pick(avatar)"
@@ -78,7 +87,8 @@ defineExpose({ toggle })
       <button
         type="button"
         class="avatar-pop__clear"
-        :disabled="!modelValue"
+        :class="{ 'is-active': modelValue === AVATAR_NONE }"
+        :aria-pressed="modelValue === AVATAR_NONE"
         @click="clear"
       >
         <i class="pi pi-user" aria-hidden="true" />
@@ -93,7 +103,7 @@ defineExpose({ toggle })
     :class="{ 'avatar-trigger--empty': !currentSrc }"
     aria-label="Выбрать аватарку"
     aria-haspopup="dialog"
-    v-tooltip.top="'Аватарка'"
+    v-tooltip.top="'Нажми, чтобы сменить'"
     @click="toggle"
   >
     <img v-if="currentSrc" :src="currentSrc" alt="" width="38" height="38" />
@@ -231,14 +241,15 @@ defineExpose({ toggle })
   cursor: pointer;
 }
 
-.avatar-pop__clear:hover:not(:disabled) {
+.avatar-pop__clear:hover {
   border-color: var(--app-accent);
   color: var(--app-text);
 }
 
-.avatar-pop__clear:disabled {
-  opacity: 0.5;
-  cursor: default;
+.avatar-pop__clear.is-active {
+  border-color: var(--app-accent);
+  color: var(--app-text);
+  box-shadow: 0 0 0 2px var(--app-accent-soft);
 }
 
 .avatar-pop__clear i {

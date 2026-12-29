@@ -6,6 +6,7 @@ import Message from 'primevue/message'
 import Textarea from 'primevue/textarea'
 import AvatarPicker from './AvatarPicker.vue'
 import EmojiPicker from './EmojiPicker.vue'
+import { AVATAR_NONE } from '../config/avatars'
 import { COMMENT_BODY_MAX } from '../config/comments'
 import { useAuth } from '../composables/useAuth'
 import { useGuestIdentity } from '../composables/useGuestIdentity'
@@ -20,7 +21,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['submit', 'cancel', 'typing'])
 
-const { authorName, avatarId } = useGuestIdentity()
+const { authorName, avatarId, defaultAvatarId } = useGuestIdentity()
 const { isOwner } = useAuth()
 const body = ref('')
 const localError = ref('')
@@ -89,6 +90,25 @@ function insertEmoji(char) {
   })
 }
 
+/**
+ * Что уходит в БД: id из набора или '' (иконка/инициалы). Пока гость ничего
+ * не выбирал, отправляем дефолтную картинку по guestId — тогда лента пёстрая
+ * без лишнего шага, а «пустого» вида «нужно загрузить своё» нет.
+ */
+function avatarIdToSend() {
+  const chosen = avatarId.value
+  if (chosen === AVATAR_NONE) return ''
+  return chosen || defaultAvatarId.value
+}
+
+/** Источник аватарки для параметра цели comment-send («Параметры целей»). */
+function avatarSource() {
+  const chosen = avatarId.value
+  if (chosen === AVATAR_NONE) return 'none'
+  if (chosen) return 'picked'
+  return 'default'
+}
+
 function submit() {
   localError.value = ''
 
@@ -103,7 +123,8 @@ function submit() {
 
   emit('submit', {
     authorName: String(authorName.value ?? '').trim(),
-    avatarId: avatarId.value,
+    avatarId: avatarIdToSend(),
+    avatarSource: avatarSource(),
     body: body.value.trim()
   })
 }
@@ -134,7 +155,7 @@ defineExpose({ resetBody })
     </div>
 
     <div class="comment-form__who">
-      <AvatarPicker v-model="avatarId" />
+      <AvatarPicker v-model="avatarId" :fallback-id="defaultAvatarId" />
       <InputText
         v-model="authorName"
         placeholder="Аноним"
@@ -144,6 +165,9 @@ defineExpose({ resetBody })
         fluid
       />
       <span class="comment-form__hint muted">{{ identityHint }}</span>
+      <span class="comment-form__hint muted">
+        Аватарка из списка, загружать ничего не нужно
+      </span>
     </div>
 
     <Textarea
