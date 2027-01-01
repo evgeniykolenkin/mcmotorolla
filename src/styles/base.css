@@ -250,6 +250,15 @@ body.p-overflow-hidden {
   gap: 20px;
 }
 
+/* Вид «список»: строки в столбик. Класс общий, а не scoped в CatalogView,
+   потому что тот же контейнер рисует скелетон страницы (CatalogPageSkeleton)
+   и берёт вид из тех же настроек браузера (см. utils/catalogViewMode.js) */
+.catalog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .stack {
   display: flex;
   flex-direction: column;

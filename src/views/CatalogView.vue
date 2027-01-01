@@ -16,6 +16,11 @@ import { getCatalog } from '../config/catalogs'
 import { naturalSortDir, useCatalog } from '../composables/useCatalog'
 import { useAuth } from '../composables/useAuth'
 import { applyCatalogContext, catalogContextQuery } from '../utils/catalogContext'
+import {
+  catalogViewClass,
+  catalogViewStorageKey,
+  readCatalogViewMode
+} from '../utils/catalogViewMode'
 import { trackGoal } from '../services/metrika'
 
 // Форма создания грузится только владельцу и только в момент открытия:
@@ -48,22 +53,18 @@ const toast = useToast()
 
 const formVisible = ref(false)
 
-const VIEW_STORAGE_KEY = `mcmotorolla.${catalog.key}-view.v1`
+const VIEW_STORAGE_KEY = catalogViewStorageKey(catalog.key)
 const viewOptions = [
   { value: 'grid', label: 'Сетка', icon: 'pi pi-th-large' },
   { value: 'list', label: 'Список', icon: 'pi pi-list' }
 ]
 
-/** Режим списка запоминаем в браузере: после перезагрузки он остаётся прежним. */
-function readViewMode() {
-  try {
-    return localStorage.getItem(VIEW_STORAGE_KEY) === 'list' ? 'list' : 'grid'
-  } catch {
-    return 'grid'
-  }
-}
-
-const viewMode = ref(readViewMode())
+/**
+ * Вид каталога запоминаем в браузере: после перезагрузки он остаётся прежним.
+ * По умолчанию — список (подробности в utils/catalogViewMode.js): плитки сетки
+ * на экран не помещались, а посетитель не догадывался о переключателе.
+ */
+const viewMode = ref(readCatalogViewMode(catalog.key))
 
 watch(viewMode, (value, previous) => {
   try {
@@ -86,7 +87,7 @@ const resultsTitle = computed(() => {
     : total
 })
 
-const resultsClass = computed(() => (viewMode.value === 'list' ? 'catalog-list' : 'card-grid'))
+const resultsClass = computed(() => catalogViewClass(viewMode.value))
 const showViewToggle = computed(() => loaded.value && stats.value.count > 0)
 
 // Контекст каталога живёт в адресе: перезагрузка, ссылка из мессенджера и
@@ -543,12 +544,8 @@ function onSaved(saved) {
   border: 0;
 }
 
-.catalog-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
+/* `.catalog-list` переехал в base.css: тем же классом рисует карточки скелетон
+   страницы (CatalogPageSkeleton), а scoped-стили другому компоненту не видны */
 
 @media (max-width: 640px) {
   .view-toggle :deep(.p-togglebutton),

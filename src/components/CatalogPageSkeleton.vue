@@ -3,17 +3,22 @@ import Skeleton from 'primevue/skeleton'
 import CatalogHero from './CatalogHero.vue'
 import CatalogCardSkeleton from './CatalogCardSkeleton.vue'
 import { getCatalog } from '../config/catalogs'
+import { catalogViewClass, readCatalogViewMode } from '../utils/catalogViewMode'
 
 /**
  * Скелетон всей страницы каталога, пока проверяется доступность раздела
  * (например, есть ли в базе таблица movies). Повторяет разметку
- * CatalogView: hero, плитки статистики, тулбар, заголовок и сетка карточек.
+ * CatalogView: hero, плитки статистики, тулбар, заголовок и карточки — тем же
+ * видом (сетка или список), что выбран в браузере, иначе после ответа секция
+ * меняла бы высоту.
  */
 const props = defineProps({
   catalogKey: { type: String, default: 'movies' }
 })
 
 const catalog = getCatalog(props.catalogKey)
+const viewMode = readCatalogViewMode(props.catalogKey)
+const resultsClass = catalogViewClass(viewMode)
 </script>
 
 <template>
@@ -43,8 +48,8 @@ const catalog = getCatalog(props.catalogKey)
         <h2 class="section-title">{{ `Загружаем ${catalog.labels.plural}…` }}</h2>
       </div>
 
-      <div class="card-grid" aria-hidden="true">
-        <CatalogCardSkeleton v-for="index in 6" :key="index" />
+      <div :class="resultsClass" aria-hidden="true">
+        <CatalogCardSkeleton v-for="index in 6" :key="index" :layout="viewMode" />
       </div>
     </div>
   </div>

@@ -133,15 +133,29 @@ const durationLabel = computed(() =>
         </div>
       </div>
     </template>
+
+    <!-- Стрелка-подсказка «карточка открывается»: постоянная, а не по наведению
+         (на тач-устройствах hover нет). Это декоративная часть ссылки, а не
+         кнопка: вкладывать интерактив в <a> нельзя, поэтому span с
+         pointer-events: none — клик всё равно уходит на ссылку -->
+    <span class="catalog-card__go" aria-hidden="true">
+      <i class="pi pi-arrow-right" />
+    </span>
   </RouterLink>
 </template>
 
 
 <style scoped>
 .catalog-card {
+  /* Стрелка перехода позиционируется от карточки, а не от .card-grid */
+  position: relative;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* Карточка целиком — одна ссылка: указатель по всей площади, хотя <a> и так
+     даёт pointer. Правило оставлено явным, чтобы курсор не потерялся, если
+     карточка когда-нибудь перестанет быть ссылкой */
+  cursor: pointer;
   transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
@@ -149,6 +163,51 @@ const durationLabel = computed(() =>
   transform: translateY(-4px);
   border-color: color-mix(in srgb, var(--app-accent) 45%, transparent);
   box-shadow: 0 22px 44px -30px color-mix(in srgb, var(--app-accent) 75%, transparent);
+}
+
+/* Заголовок вспыхивает акцентом — вместе со стрелкой читается как «открыть» */
+.catalog-card:hover .catalog-card__title,
+.catalog-card:hover .catalog-row__title {
+  color: var(--app-accent);
+}
+
+/* Стрелка «открыть» в правом нижнем углу тела карточки. Видна всегда, на
+   наведении заливается акцентом и чуть сдвигается вправо */
+.catalog-card__go {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+  font-size: 0.78rem;
+  line-height: 1;
+  pointer-events: none;
+  transition: background-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+
+.catalog-card:hover .catalog-card__go {
+  background: var(--app-accent);
+  color: #fff;
+  transform: translateX(2px);
+}
+
+/* Место под стрелку: в сетке сжимаем только нижние строки (метаданные и даты),
+   заголовок и вердикт остаются на всю ширину карточки */
+.catalog-card--grid .catalog-card__meta,
+.catalog-card--grid .catalog-card__dates {
+  padding-right: 30px;
+}
+
+/* В списке строка широкая, поэтому отступает всё тело: стрелка не наезжает ни
+   на даты, ни на метаданные в подвале */
+.catalog-card--list .catalog-row__body {
+  padding-right: 46px;
 }
 
 .catalog-card__cover {
@@ -204,6 +263,7 @@ const durationLabel = computed(() =>
   font-size: var(--card-title-size);
   font-weight: 700;
   line-height: var(--card-title-line);
+  transition: color 0.18s ease;
   display: -webkit-box;
   -webkit-line-clamp: var(--card-title-lines);
   line-clamp: var(--card-title-lines);
@@ -310,6 +370,7 @@ const durationLabel = computed(() =>
   font-size: var(--row-title-size);
   font-weight: 700;
   line-height: var(--row-title-line);
+  transition: color 0.18s ease;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -389,6 +450,20 @@ const durationLabel = computed(() =>
 
   .catalog-row__dates {
     gap: var(--row-dates-gap) 6px;
+  }
+}
+
+/* Меньше движения: подсветка остаётся, стрелка не уезжает */
+@media (prefers-reduced-motion: reduce) {
+  .catalog-card,
+  .catalog-card__title,
+  .catalog-card__go,
+  .catalog-row__title {
+    transition: none;
+  }
+
+  .catalog-card:hover .catalog-card__go {
+    transform: none;
   }
 }
 </style>
