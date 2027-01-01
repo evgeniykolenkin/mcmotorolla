@@ -172,7 +172,8 @@ const durationLabel = computed(() =>
 }
 
 /* Стрелка «открыть» в правом нижнем углу тела карточки. Видна всегда, на
-   наведении заливается акцентом и чуть сдвигается вправо */
+   наведении только заливается акцентом: без сдвига, иначе она «прыгала» бы
+   относительно соседних карточек в списке */
 .catalog-card__go {
   position: absolute;
   right: 10px;
@@ -188,13 +189,12 @@ const durationLabel = computed(() =>
   font-size: 0.78rem;
   line-height: 1;
   pointer-events: none;
-  transition: background-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+  transition: background-color 0.18s ease, color 0.18s ease;
 }
 
 .catalog-card:hover .catalog-card__go {
   background: var(--app-accent);
   color: #fff;
-  transform: translateX(2px);
 }
 
 /* Место под стрелку: в сетке сжимаем только нижние строки (метаданные и даты),
@@ -204,10 +204,18 @@ const durationLabel = computed(() =>
   padding-right: 30px;
 }
 
-/* В списке строка широкая, поэтому отступает всё тело: стрелка не наезжает ни
-   на даты, ни на метаданные в подвале */
-.catalog-card--list .catalog-row__body {
-  padding-right: 46px;
+/* В списке правый край стрелки стоит на одной вертикали с оценкой
+   (--row-body-pad-x): расстояние от правого края карточки у них одинаковое,
+   поэтому по строкам ничего не «пляшет». Место под стрелку освобождают только
+   нижние строки — оценка в шапке остаётся на своём месте */
+.catalog-card--list .catalog-card__go {
+  right: var(--row-body-pad-x);
+  bottom: var(--row-body-pad-bottom);
+}
+
+.catalog-card--list .catalog-row__foot,
+.catalog-card--list .catalog-row__dates {
+  padding-right: 32px;
 }
 
 .catalog-card__cover {
@@ -453,17 +461,13 @@ const durationLabel = computed(() =>
   }
 }
 
-/* Меньше движения: подсветка остаётся, стрелка не уезжает */
+/* Меньше движения: подсветка остаётся, переходы цвета выключены */
 @media (prefers-reduced-motion: reduce) {
   .catalog-card,
   .catalog-card__title,
   .catalog-card__go,
   .catalog-row__title {
     transition: none;
-  }
-
-  .catalog-card:hover .catalog-card__go {
-    transform: none;
   }
 }
 </style>
